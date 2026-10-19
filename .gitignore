@@ -1,0 +1,29 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# Env / secrets
+.env
+.env.*
+*.local
+
+# Node
+node_modules/
+dist/
+build/
+npm-debug.log*
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+*.g.dart
+*.mapper.dart
+
+# Logs
+*.log
