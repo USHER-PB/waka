@@ -4,6 +4,7 @@
 <div class="rail" id="rail"></div></header>
 <div class="cols">
 <section class="col-main">
+<div class="glass" id="pass" style="text-align:center" hidden></div>
 <div class="glass hero" id="hero"><div class="kicker" id="kicker">Live</div><div class="big" id="msg">Loading...</div></div>
 <div class="glass miss" id="nudge" hidden><b>The bus is waiting for you.</b><br>Come back NOW!</div>
 <div class="glass" id="alerts" hidden></div>
@@ -31,6 +32,8 @@ function draw(){
  const NAME={BOOKED:'Booked',LOADING_BAGS:'Bags being loaded',BOARDING:'Boarding',DEPARTED:'Departed',ON_BREAK:'Break stop',ROLLING:'Leaving soon',ARRIVED:'Arrived'};
  const hm=iso=>new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
  log.innerHTML=v.history&&v.history.length?[...v.history].reverse().map(e=>`<div class="row" style="padding:.3rem 0"><span>${NAME[e.type]}${e.mins?` <span class="mut">(~${e.mins} min)</span>`:''}</span><span class="mut">${hm(e.at)}</span></div>`).join(''):'<span class="mut">Nothing yet. We will tell you when something happens.</span>';
+ pass.hidden=!v.code;
+ pass.innerHTML=v.boarded?'<b>✅ Checked in at the door.</b> Enjoy your trip.':`<div class="mut">Your boarding pass: show this at the bus door</div><div style="font-size:3rem;font-weight:800;letter-spacing:.2em">${v.code}</div><img alt="QR" src="/api/qr?data=${v.code}" style="width:9rem;background:#fff;border-radius:.6rem;margin-top:.4rem">`;
  nudge.hidden=!v.nudgedAt;
  const buzz=v.state==='ROLLING'||(v.nudgedAt&&v.nudgedAt!==window.lastNudge);window.lastNudge=v.nudgedAt;
  if(buzz&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);

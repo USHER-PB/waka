@@ -7,17 +7,13 @@
 <div class="glass" id="hc" hidden><div class="row"><div><div class="kicker" style="color:var(--accent);font-weight:700;font-size:.75rem;letter-spacing:.12em">BACK ON THE BUS</div>
 <div class="big" id="hcN" style="font-size:2.6rem;font-weight:800">0 of 0</div></div><div id="hcMsg" class="mut" style="text-align:right"></div></div>
 <div class="meter"><div id="hcBar"></div></div></div>
-<div class="bento"><div class="tile"><b id="nAb">0</b>aboard</div><div class="tile"><b id="nBag">0</b>with bags</div><div class="tile warnt"><b id="nOut">0</b>outside</div></div>
+<div class="bento"><div class="tile"><b id="nAb">0</b><span id="lAb">aboard</span></div><div class="tile"><b id="nBag">0</b><span id="lBag">with bags</span></div><div class="tile warnt"><b id="nOut">0</b><span id="lOut">outside</span></div></div>
 <div id="miss"></div>
 <div class="bar" id="btns"></div>
 </section>
 <section class="col-side">
-<h3>Passengers</h3><div id="pax"></div>
-<h3>Add walk-up passenger</h3>
-<form id="add" class="glass"><input type="text" name="name" placeholder="Name" required>
-<input type="tel" name="phone" placeholder="Phone (WhatsApp)" required>
-<label><input type="checkbox" name="hasLuggage"> Has luggage</label>
-<button class="btn sec">Add</button><div id="link" class="mut"></div></form>
+<h3 id="paxH">Passengers</h3><div class="mut" id="paxHint"></div><div id="pax"></div>
+<button class="btn sec" id="showAll" hidden>Show everyone</button>
 <div class="mut" id="tools"><a href="#" id="rep">Pilot report</a> · <a href="#" id="liteT">Toggle lite mode</a></div>
 </section>
 </div>
@@ -26,7 +22,7 @@ const [,, tripId]=location.pathname.split('/'), key=new URLSearchParams(location
 const Q='waka-queue-'+tripId, api=p=>`/api/trips/${tripId}${p}?key=${key}`, esc=Waka.esc;
 const LABEL={LOADING_BAGS:'Loading bags',BOARDING:'Boarding',DEPARTED:'Departed',ON_BREAK:'Break stop',ROLLING:'Leaving soon!',ARRIVED:'Arrived'};
 const ASK=new Set(['LOADING_BAGS','BOARDING','ON_BREAK','ROLLING']), DEF={LOADING_BAGS:30,BOARDING:30,ON_BREAK:20,ROLLING:10};
-let view=null;
+let view=null,showEveryone=false;
 const queue=()=>JSON.parse(localStorage.getItem(Q)||'[]'), saveQ=q=>localStorage.setItem(Q,JSON.stringify(q));
 async function flush(){
  let q=queue();
@@ -41,7 +37,9 @@ function draw(){
  Waka.setState(view.state);route.textContent=view.route;rail.innerHTML=Waka.rail(view.state);
  st.textContent=LABEL[view.state]||'Booked';
  const P=view.passengers,H=view.headcount,brk=view.state==='ON_BREAK'||view.state==='ROLLING';
- nAb.textContent=H.back;nBag.textContent=P.filter(p=>p.hasLuggage).length;nOut.textContent=H.outside;
+ const SE=view.seats,pre=['BOOKED','LOADING_BAGS','BOARDING'].includes(view.state);
+ if(pre){nAb.textContent=`${SE.boarded}/${SE.registered}`;lAb.textContent='checked in';nBag.textContent=SE.registered+'/'+SE.capacity;lBag.textContent='seats taken';nOut.textContent=SE.notBoarded;lOut.textContent='not yet at the bus';}
+ else{nAb.textContent=H.back;lAb.textContent='aboard';nBag.textContent=P.filter(p=>p.hasLuggage).length;lBag.textContent='with bags';nOut.textContent=H.outside;lOut.textContent='outside';}
  hc.hidden=!brk;hcN.textContent=`${H.back} of ${H.total}`;hcBar.style.width=(H.total?H.back/H.total*100:0)+'%';
  hcMsg.innerHTML=H.allBack?'<b style="color:var(--accent)">All back.<br>Ready to go.</b>':`${H.outside} still out`;
  btns.innerHTML='';
@@ -51,14 +49,13 @@ function draw(){
   b.textContent=`Hurry up: alert ${H.outside} still out`+(n?` (sent ${n}x)`:'');b.onclick=nudge;btns.appendChild(b);}
  for(const to of view.next){const b=document.createElement('button');b.className='btn';b.textContent=LABEL[to];b.onclick=()=>press(to);btns.appendChild(b);}
  miss.innerHTML='';
- // outside first, then self-reported (needs your eyes), then confirmed
- const rank=p=>!p.aboard?0:p.aboardBy==='self'?1:2;
- const label=p=>!p.aboard?(brk?'Outside':'Not here'):p.aboardBy==='self'?'Says back':'On board';
- pax.innerHTML=[...P].sort((x,y)=>rank(x)-rank(y)||x.name.localeCompare(y.name)).map(p=>{
-  const act=!p.aboard?`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',true)">On board</button>`
-   :p.aboardBy==='self'?`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',true)">Confirm</button><button class="btn sec" style="width:auto;margin:0 0 0 .3rem" onclick="aboard('${p.id}',false)">Undo</button>`
-   :`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',false)">Undo</button>`;
-  return `<div class="glass row ${!p.aboard&&brk?'miss':''}"><span>${esc(p.name)}${p.hasLuggage?' 🧳':''}<br><span class="mut">${p.alertsOn?'🔔 ':''}${label(p)}${!p.aboard&&brk?' · '+esc(p.phone):''}</span></span><span>${act}</span></div>`;}).join('');
+ // The driver never taps individual people. Read-only: only who is missing, unless he asks for everyone.
+ const gone=pre?view.notBoarded.map(x=>x.id):P.filter(p=>!p.aboard).map(p=>p.id);
+ const list=showEveryone?[...P].sort((x,y)=>(gone.includes(y.id)-gone.includes(x.id))||x.name.localeCompare(y.name)):P.filter(p=>gone.includes(p.id));
+ paxH.textContent=pre?'Not at the bus yet':(brk?'Still outside':'Passengers');
+ paxHint.textContent=gone.length?'':(pre?'Everyone registered has checked in.':brk?'Everyone is back. Ready to go.':'');
+ pax.innerHTML=list.map(p=>`<div class="glass row${gone.includes(p.id)?' miss':''}"><span>${esc(p.name)}${p.hasLuggage?' 🧳':''}<br><span class="mut">${p.alertsOn?'🔔 ':''}${gone.includes(p.id)?esc(p.phone):'On board'}</span></span></div>`).join('');
+ showAll.hidden=P.length===0;showAll.textContent=showEveryone?'Show only who is missing':`Show everyone (${P.length})`;
 }
 async function nudge(){
  const r=await fetch(api('/nudge'),{method:'POST',body:JSON.stringify({id:crypto.randomUUID()})});
@@ -69,12 +66,7 @@ function press(to){
  if(ASK.has(to)){const v=prompt('Minutes?',DEF[to]);if(v===null)return;mins=Number(v)||DEF[to];}
  const q=queue();q.push({id:crypto.randomUUID(),to,mins});saveQ(q);flush();
 }
-async function aboard(passengerId,v){await fetch(api('/aboard'),{method:'POST',body:JSON.stringify({passengerId,aboard:v})});refresh();}
-add.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(add));d.hasLuggage=!!d.hasLuggage;
- const r=await(await fetch(api('/passengers'),{method:'POST',body:JSON.stringify(d)})).json();
- const txt=Waka.shareText(d.name,view?view.route:'bus',r.link);
- link.innerHTML=`Added. <button type="button" class="btn sec" id="sh">Send their link</button>`;
- document.getElementById('sh').onclick=()=>Waka.share(txt);add.reset();refresh();};
+showAll.onclick=()=>{showEveryone=!showEveryone;draw();};
 rep.href=`/r/${tripId}?key=${key}`;
 liteT.onclick=e=>{e.preventDefault();const on=!document.documentElement.classList.contains('lite');localStorage.setItem('waka-lite',on?'1':'0');location.reload();};
 new EventSource(api('/stream')).onmessage=refresh;

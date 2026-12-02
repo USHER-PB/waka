@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Waka Station Desk</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
+<header><div id="net" class="mut"></div><h2 id="route">Station desk</h2>
+<div class="bento"><div class="tile"><b id="sReg">0</b>registered</div><div class="tile"><b id="sBoard">0</b>checked in</div><div class="tile warnt"><b id="sLeft">0</b>seats left</div></div></header>
+<div class="cols">
+<section class="col-main">
+ <h3>Register a passenger</h3>
+ <form id="add" class="glass"><input type="text" name="name" placeholder="Name" required autocomplete="off">
+ <input type="tel" name="phone" placeholder="Phone (needed for alerts)" required>
+ <label><input type="checkbox" name="hasLuggage"> Has luggage</label>
+ <button class="btn">Register</button><div id="err" class="mut"></div></form>
+ <div id="done"></div>
+ <h3>Door check-in</h3>
+ <form id="ci" class="glass"><input type="tel" name="code" inputmode="numeric" maxlength="4" placeholder="Boarding code (4 digits)" autocomplete="off">
+ <button class="btn">Check in</button><button type="button" class="btn sec" id="scan" hidden>Scan boarding pass</button>
+ <video id="cam" playsinline muted hidden style="width:100%;border-radius:1rem;margin-top:.5rem"></video>
+ <div id="cires" style="font-weight:700;margin-top:.4rem"></div></form>
+ <h3>Add many at once</h3>
+ <form id="bulk" class="glass"><textarea name="text" rows="5" placeholder="One per line: name, phone, bags yes/no" style="width:100%;border-radius:.9rem;padding:.7rem;background:rgba(0,0,0,.25);color:inherit;border:1px solid var(--edge);font:inherit"></textarea>
+ <button class="btn sec">Add all</button><div id="bres" class="mut"></div></form>
+</section>
+<section class="col-side">
+ <h3>Passengers</h3><div class="mut">Not checked in first.</div><div id="list"></div>
+</section></div>
+<script>
+const [, , tripId]=location.pathname.split('/'), key=new URLSearchParams(location.search).get('key'), esc=Waka.esc;
+const api=p=>`/api/trips/${tripId}${p}?key=${key}`;
+let view=null;
+async function load(){try{view=await(await fetch(api('/desk'))).json();draw();}catch{net.textContent='Offline'}}
+function draw(){
+ route.textContent=view.route;const s=view.seats;sReg.textContent=`${s.registered}/${s.capacity}`;sBoard.textContent=`${s.boarded}/${s.registered}`;sLeft.textContent=s.left;
+ const P=[...view.passengers].sort((a,b)=>a.boarded-b.boarded||a.name.localeCompare(b.name));
+ list.innerHTML=P.map(p=>`<div class="glass row${p.boarded?'':' miss'}"><span>${esc(p.name)}${p.hasLuggage?' 🧳':''}${p.alertsOn?' 🔔':''}<br><span class="mut">${esc(p.phone)} · code <b>${p.code}</b> · ${p.boarded?'Checked in':'Not checked in'}</span></span>
+  <span style="display:flex;gap:.3rem;flex-wrap:nowrap"><button class="btn sec" style="width:auto;margin:0" data-qr="${p.id}">Link</button>${p.boarded?`<button class="btn sec" style="width:auto;margin:0" data-undo="${p.id}">Undo</button>`:`<button class="btn sec" style="width:auto;margin:0;white-space:nowrap" data-in="${p.code}">Check in</button>`}</span></div>`).join('');
+}
+list.onclick=async e=>{const t=e.target;
+ if(t.dataset.in){await checkin(t.dataset.in);}
+ if(t.dataset.undo){await fetch(api('/undo-checkin'),{method:'POST',body:JSON.stringify({passengerId:t.dataset.undo})});load();}
+ if(t.dataset.qr){const p=view.passengers.find(x=>x.id===t.dataset.qr);showPass(p);}};
+function showPass(p){
+ const url=location.origin+p.link,txt=Waka.shareText(p.name,view.route,p.link);
+ done.innerHTML=`<div class="glass" style="text-align:center"><b>${esc(p.name)}</b> is registered.<br><div class="mut">Ask them to scan this with their phone camera, then tap "Turn on alerts".</div>
+  <img alt="QR code" src="/api/qr?data=${encodeURIComponent(url)}" style="display:block;width:14rem;max-width:80%;background:#fff;border-radius:.8rem;margin:.6rem auto">
+  <div>Boarding code: <b style="font-size:1.8rem;letter-spacing:.15em">${p.code}</b></div>
+  <button class="btn sec" id="sh">Send link instead</button></div>`;
+ document.getElementById('sh').onclick=()=>Waka.share(txt);done.scrollIntoView({behavior:'smooth',block:'nearest'});}
+add.onsubmit=async e=>{e.preventDefault();err.textContent='';const d=Object.fromEntries(new FormData(add));d.hasLuggage=!!d.hasLuggage;
+ const res=await fetch(api('/passengers'),{method:'POST',body:JSON.stringify(d)});const r=await res.json();
+ if(!res.ok){err.textContent=r.error;return;}
+ add.reset();await load();showPass(view.passengers.find(x=>x.id===r.id));};
+async function checkin(code){
+ const res=await fetch(api('/checkin'),{method:'POST',body:JSON.stringify({code})});const r=await res.json();
+ cires.style.color=res.ok?(r.already?'var(--accent)':'#22d36b'):'#ff4d5e';
+ cires.textContent=res.ok?(r.already?`${r.name} was already checked in`:`✅ ${r.name}${r.hasLuggage?' (bags)':''} checked in`):`❌ ${r.error}`;
+ if(navigator.vibrate)navigator.vibrate(res.ok?60:[80,60,80]);load();}
+ci.onsubmit=async e=>{e.preventDefault();const c=ci.code.value.trim();if(c){await checkin(c);ci.reset();ci.code.focus();}};
+bulk.onsubmit=async e=>{e.preventDefault();
+ const r=await(await fetch(api('/bulk'),{method:'POST',body:JSON.stringify({text:bulk.text.value})})).json();
+ bres.innerHTML=`Added ${r.added}. `+(r.results||[]).filter(x=>x.error).map(x=>`<br>Line ${x.line}: ${esc(x.error)} (${esc(x.raw)})`).join('');
+ if(r.added)bulk.reset();load();};
+// camera scan: only where the browser supports it (Chrome on Android); typing the code always works
+if('BarcodeDetector' in window&&navigator.mediaDevices){scan.hidden=false;scan.onclick=async()=>{
+ const det=new BarcodeDetector({formats:['qr_code']});const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+ cam.srcObject=st;cam.hidden=false;await cam.play();let busy=false;
+ const tick=async()=>{if(cam.hidden)return;if(!busy){busy=true;try{const c=await det.detect(cam);if(c[0]){const code=c[0].rawValue.trim();if(/^\d{4}$/.test(code)){await checkin(code);}}}catch{}setTimeout(()=>busy=false,1500);}requestAnimationFrame(tick);};tick();
+ scan.textContent='Stop scanning';scan.onclick=()=>{cam.hidden=true;st.getTracks().forEach(t=>t.stop());location.reload();};};}
+new EventSource(api('/stream')).onmessage=load;
+load();setInterval(load,20000);
+</script>

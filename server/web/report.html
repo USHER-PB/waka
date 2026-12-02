@@ -18,6 +18,7 @@ fetch(`/api/trips/${id}/report?key=${key}`).then(r=>r.json()).then(r=>{
  h+='<h3>Conductor</h3><div class="bento">'+tile(c.buttonPresses,'button presses')+tile(r.timeline.length,'steps recorded')
   +tile(c.skippedSteps.length?c.skippedSteps.length:'0','steps skipped')+'</div>'
   +(c.skippedSteps.length?`<div class="mut">Skipped: ${c.skippedSteps.map(s=>NAME[s]).join(', ')}</div>`:'');
+ h+='<h3>Seats</h3><div class="bento">'+tile(r.seats.registered+'/'+(r.seats.capacity||'?'),'seats registered')+tile(r.seats.boardedAtDoor+'/'+r.seats.registered,'checked in at door')+tile((r.seats.capacity?r.seats.capacity-r.seats.registered:'?'),'seats left')+'</div>';
  h+='<h3>Alerts</h3><div class="bento">'+tile(a.passengersWithAlertsOn+'/'+a.passengers,'turned alerts on')+tile(a.messagesQueued,'alerts sent')+tile(a.hurryUps,'hurry-ups')+'</div>';
  h+='<h3>Breaks</h3><div class="grid2">'+(r.breaks.length?r.breaks.map((b,i)=>`<div class="glass${b.leftBehind?' miss':''}"><b>Break ${i+1}</b> at ${hm(b.startedAt)}<br>
   Announced ${b.announcedBreakMins??'?'} min, actually ${b.actualBreakMins??'ongoing'} min<br>
