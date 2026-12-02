@@ -16,6 +16,7 @@ Start here: [`docs/`](./docs/README.md)
 - [02 — Discovery Interview Guide](./docs/02-discovery-interview-guide.md) ← next action
 - [03 — MVP Spec](./docs/03-mvp-spec.md)
 - [04 — Architecture](./docs/04-architecture.md)
+- [05 — Competitor Check](./docs/05-competitors.md)
 
 ## Scope (MVP)
 
@@ -25,4 +26,14 @@ everyone booked on that trip. Booking itself is integrated (Motoboy / Travada
 
 ## Status
 
-Design & documentation phase. No application code yet.
+Design phase + first local prototype (`server/`): trip state machine,
+conductor button, passenger alerts, break headcount. Zero dependencies, runs
+locally for free.
+
+```bash
+cd server && npm test      # 5 tests
+npm start                  # http://localhost:3000  (create trip, add passengers)
+```
+
+Pilot alerts go to `server/data/outbox.log` (copy into WhatsApp by hand) and
+live to passenger pages. Real WhatsApp/FCM senders plug in via `notify.js`.

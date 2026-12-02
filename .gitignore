@@ -27,3 +27,6 @@ build/
 
 # Logs
 *.log
+
+# Waka pilot data
+server/data/
