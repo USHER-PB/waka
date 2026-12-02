@@ -6,11 +6,13 @@
  <span class="mut">Press Boarding, Departed, Break stop on the conductor screen, then "Demo: simulate passengers returning".</span></div>`;};
 </script>
 <h1 style="font-size:2.4rem">Waka 🚌</h1><p class="mut">Agency setup: create a trip, then add passengers and send each their link.</p>
+<div class="cols"><section class="col-main">
 <form id="f" class="glass"><input type="password" name="adminKey" id="ak" placeholder="Admin key (if one is set)">
 <input type="text" name="origin" placeholder="From (e.g. Douala)" required>
 <input type="text" name="destination" placeholder="To (e.g. Yaoundé)" required>
 <input type="text" name="scheduledAt" placeholder="Ticket time (e.g. 18:00)"><button class="btn">Create trip</button><div id="err" class="mut"></div></form>
-<button class="btn sec" id="demo" type="button">Try a demo trip (12 fake passengers)</button><div id="out"></div>
+<button class="btn sec" id="demo" type="button">Try a demo trip (12 fake passengers)</button></section>
+<section class="col-side" id="out"><div class="mut">Create a trip to add passengers here.</div></section></div>
 <script>
 ak.value=localStorage.getItem('waka-admin')||'';
 f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const k=d.adminKey;delete d.adminKey;

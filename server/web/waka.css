@@ -49,7 +49,7 @@ h1,h2,h3{margin:.3rem 0;letter-spacing:-.02em}.mut{color:var(--mut);font-size:.9
 .meter div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:1rem;transition:width .4s}
 .btn.warn{background:linear-gradient(135deg,#ffb020,#ff7a45)}
 /* actions: sticky glass bar at the bottom, thumb zone */
-.bar{position:fixed;left:0;right:0;bottom:0;padding:.8rem 1rem calc(.8rem + env(safe-area-inset-bottom));max-width:30rem;margin:auto;
+.bar{z-index:20;position:fixed;left:0;right:0;bottom:0;padding:.8rem 1rem calc(.8rem + env(safe-area-inset-bottom));max-width:30rem;margin:auto;
  background:rgba(7,11,22,.55);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border-top:1px solid var(--edge)}
 .btn{display:block;width:100%;border:0;border-radius:1.1rem;padding:1.15rem;margin:.4rem 0;font:inherit;font-size:1.2rem;font-weight:800;
  color:#06101f;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 8px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.4);
@@ -60,6 +60,36 @@ input[type=text],input[type=tel]{width:100%;padding:.85rem;border-radius:.9rem;b
 .row{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
 .miss{border-color:#ff4d5e;background:rgba(255,77,94,.15)}
 #net{font-size:.75rem;color:var(--mut)}
+/* layout helpers: phone = one column (default), desktop = dashboard */
+.cols{display:block}.grid2{display:block}
+header{margin-bottom:.4rem}
+.btn,button,a{cursor:pointer}
+.glass,.bento .tile{transition:border-color .2s,transform .2s}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (hover:hover){.btn:hover{filter:brightness(1.1)}.btn.sec:hover{border-color:var(--accent)}.row.glass:hover{border-color:var(--accent)}}
+
+/* tablet: roomier single column */
+@media (min-width:600px){body{max-width:40rem;font-size:17px}.hero .big{font-size:2.6rem}}
+
+/* desktop: two-column dashboard, big type, actions live in the left column (no fixed bar) */
+@media (min-width:900px){
+ body{max-width:76rem;padding:2rem 3rem 3rem;font-size:17px}
+ header{margin-bottom:1.2rem}
+ header h2{font-size:1.9rem}
+ .rail{margin:1.8rem .8rem 2.8rem}.rail i{width:1.4rem;height:1.4rem}.rail i b{font-size:.75rem;top:1.9rem}
+ .cols{display:grid;grid-template-columns:minmax(0,28rem) minmax(0,1fr);gap:2.5rem;align-items:start}
+ .col-main{position:sticky;top:1.5rem}
+ .hero{padding:2rem}.hero .big{font-size:3rem}
+ .bar{position:static;max-width:none;margin:1rem 0 0;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+ .btn{font-size:1.15rem}
+ #pax{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+ #pax .glass{margin:0}
+ .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}.grid2 .glass{margin:0}
+ .bento .tile b{font-size:2rem}
+ .report body{max-width:64rem}
+}
+@media (min-width:1400px){body{max-width:88rem}.cols{grid-template-columns:minmax(0,32rem) minmax(0,1fr)}#pax{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 /* lite mode: low-end phone or data saver. No blur, no motion, solid panels. */
 .lite body::before,.lite body::after{animation:none;filter:none;opacity:.35}
 .lite .glass,.lite .card,.lite .bento .tile,.lite .bar{-webkit-backdrop-filter:none;backdrop-filter:none;background:#141c33}

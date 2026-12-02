@@ -54,6 +54,7 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
     message: MESSAGES[trip.state] ? render(trip.state, trip, trip.stateMins) : null,
     // honest "estimated" fallback: tell the passenger how stale the last real update is
     lastRealUpdateAt: trip.stateAt,
+    history: trip.events.map((e) => ({ type: e.type, at: e.at, mins: e.mins })),
     onBreakOrRolling: trip.state === 'ON_BREAK' || trip.state === 'ROLLING',
     // set only while this passenger is still outside and was nudged this break
     nudgedAt: (!p.aboard && (trip.state === 'ON_BREAK' || trip.state === 'ROLLING') && (trip.nudges || []).length)
