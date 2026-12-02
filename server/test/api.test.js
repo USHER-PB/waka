@@ -41,3 +41,38 @@ test('serves the shared stylesheet and pages', async () => {
   assert.equal((await fetch(`${base}/`)).status, 200);
   server.close();
 });
+
+test('conductor live stream, headcount and hurry-up nudge', async () => {
+  const lines = [];
+  const { server } = createApp({ log: (l) => lines.push(l) });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (p, b) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => [r.status, await r.json()]);
+  const [, trip] = await post('/api/trips', { origin: 'A', destination: 'B' });
+  const k = `?key=${trip.conductorKey}`;
+  const [, p1] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'One', phone: '1', hasLuggage: false });
+  await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Two', phone: '2', hasLuggage: false });
+  assert.equal((await post(`/api/trips/${trip.id}/nudge${k}`, { id: 'x' }))[0], 409); // not on break
+  for (const [i, to] of ['BOARDING', 'DEPARTED', 'ON_BREAK'].entries()) await post(`/api/trips/${trip.id}/events${k}`, { id: `e${i}`, to, mins: 15 });
+
+  // live stream pings the conductor when a passenger taps "I'm back"
+  const ac = new AbortController();
+  const stream = await fetch(`${base}/api/trips/${trip.id}/stream${k}`, { signal: ac.signal });
+  const reader = stream.body.getReader();
+  await reader.read(); // retry line
+  await post(`/api/p/${p1.link.split('/')[2]}/aboard`, {});
+  const { value } = await reader.read();
+  assert.match(new TextDecoder().decode(value), /data:/);
+  ac.abort();
+
+  let cv = await (await fetch(`${base}/api/trips/${trip.id}${k}`)).json();
+  assert.deepEqual(cv.headcount, { back: 1, total: 2, outside: 1, allBack: false });
+  assert.equal(cv.passengers.find((p) => p.name === 'One').aboardBy, 'self');
+
+  const [st, n] = await post(`/api/trips/${trip.id}/nudge${k}`, { id: 'n1' });
+  assert.equal(st, 200);
+  assert.equal(n.sentTo, 1);
+  assert.ok(lines.some((l) => l.includes('-> 2:') && l.includes('waiting for you')));
+  assert.ok(!lines.some((l) => l.includes('-> 1:') && l.includes('waiting for you')));
+  server.close();
+});

@@ -3,6 +3,9 @@
 <div id="net"></div><h2 id="route"></h2>
 <div class="rail" id="rail"></div>
 <div class="glass hero"><div class="kicker">Current</div><div class="big" id="st">...</div></div>
+<div class="glass" id="hc" hidden><div class="row"><div><div class="kicker" style="color:var(--accent);font-weight:700;font-size:.75rem;letter-spacing:.12em">BACK ON THE BUS</div>
+<div class="big" id="hcN" style="font-size:2.6rem;font-weight:800">0 of 0</div></div><div id="hcMsg" class="mut" style="text-align:right"></div></div>
+<div class="meter"><div id="hcBar"></div></div></div>
 <div class="bento"><div class="tile"><b id="nAb">0</b>aboard</div><div class="tile"><b id="nBag">0</b>with bags</div><div class="tile warnt"><b id="nOut">0</b>outside</div></div>
 <div id="miss"></div>
 <h3>Passengers</h3><div id="pax"></div>
@@ -32,12 +35,27 @@ function draw(){
  if(!view)return;
  Waka.setState(view.state);route.textContent=view.route;rail.innerHTML=Waka.rail(view.state);
  st.textContent=LABEL[view.state]||'Booked';
- const P=view.passengers;nAb.textContent=P.filter(p=>p.aboard).length;nBag.textContent=P.filter(p=>p.hasLuggage).length;nOut.textContent=view.missing.length;
+ const P=view.passengers,H=view.headcount,brk=view.state==='ON_BREAK'||view.state==='ROLLING';
+ nAb.textContent=H.back;nBag.textContent=P.filter(p=>p.hasLuggage).length;nOut.textContent=H.outside;
+ hc.hidden=!brk;hcN.textContent=`${H.back} of ${H.total}`;hcBar.style.width=(H.total?H.back/H.total*100:0)+'%';
+ hcMsg.innerHTML=H.allBack?'<b style="color:var(--accent)">All back.<br>Ready to go.</b>':`${H.outside} still out`;
  btns.innerHTML='';
+ if(brk&&H.outside>0){const n=view.nudges.length;const b=document.createElement('button');b.className='btn warn';
+  b.textContent=`Hurry up: alert ${H.outside} still out`+(n?` (sent ${n}x)`:'');b.onclick=nudge;btns.appendChild(b);}
  for(const to of view.next){const b=document.createElement('button');b.className='btn';b.textContent=LABEL[to];b.onclick=()=>press(to);btns.appendChild(b);}
- miss.innerHTML=view.missing.length?`<div class="glass miss"><b>Still outside (${view.missing.length})</b><br>${view.missing.map(p=>esc(p.name)+' '+esc(p.phone)).join('<br>')}</div>`:'';
- pax.innerHTML=P.map(p=>`<div class="glass row"><span>${p.aboard?'✅':'⬜'} ${esc(p.name)}${p.hasLuggage?' 🧳':''}</span>
-  <button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',${!p.aboard})">${p.aboard?'Undo':'On board'}</button></div>`).join('');
+ miss.innerHTML='';
+ // outside first, then self-reported (needs your eyes), then confirmed
+ const rank=p=>!p.aboard?0:p.aboardBy==='self'?1:2;
+ const label=p=>!p.aboard?(brk?'Outside':'Not here'):p.aboardBy==='self'?'Says back':'On board';
+ pax.innerHTML=[...P].sort((x,y)=>rank(x)-rank(y)||x.name.localeCompare(y.name)).map(p=>{
+  const act=!p.aboard?`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',true)">On board</button>`
+   :p.aboardBy==='self'?`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',true)">Confirm</button><button class="btn sec" style="width:auto;margin:0 0 0 .3rem" onclick="aboard('${p.id}',false)">Undo</button>`
+   :`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',false)">Undo</button>`;
+  return `<div class="glass row ${!p.aboard&&brk?'miss':''}"><span>${esc(p.name)}${p.hasLuggage?' 🧳':''}<br><span class="mut">${label(p)}${!p.aboard&&brk?' · '+esc(p.phone):''}</span></span><span>${act}</span></div>`;}).join('');
+}
+async function nudge(){
+ const r=await fetch(api('/nudge'),{method:'POST',body:JSON.stringify({id:crypto.randomUUID()})});
+ if(r.ok){const d=await r.json();view=d.trip;draw();net.textContent=`Alert sent to ${d.sentTo} people`;}
 }
 function press(to){
  let mins=null;
@@ -49,5 +67,6 @@ add.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormDat
  const r=await(await fetch(api('/passengers'),{method:'POST',body:JSON.stringify(d)})).json();
  link.innerHTML=`Added. Send them: <a href="${r.link}">${location.origin}${r.link}</a>`;add.reset();refresh();};
 liteT.onclick=e=>{e.preventDefault();const on=!document.documentElement.classList.contains('lite');localStorage.setItem('waka-lite',on?'1':'0');location.reload();};
-setInterval(flush,5000);addEventListener('online',flush);flush();
+new EventSource(api('/stream')).onmessage=refresh;
+setInterval(flush,15000);addEventListener('online',flush);flush();
 </script>

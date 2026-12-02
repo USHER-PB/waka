@@ -44,3 +44,29 @@ test('break headcount: everyone outside until counted back; breaks can repeat', 
   applyEvent(t, { id: 'y', to: 'ARRIVED' });
   assert.equal(t.state, 'ARRIVED');
 });
+
+import { headcount, applyNudge } from '../src/trip.js';
+
+test('headcount counts who is back; allBack flips when everyone is', () => {
+  const t = mk();
+  for (const [i, to] of ['BOARDING', 'DEPARTED', 'ON_BREAK'].entries()) applyEvent(t, { id: String(i), to, mins: 20 });
+  assert.deepEqual(headcount(t), { back: 0, total: 2, outside: 2, allBack: false });
+  setAboard(t, 'a', true, 'self');
+  assert.equal(t.passengers[0].aboardBy, 'self');
+  setAboard(t, 'b');
+  assert.equal(headcount(t).allBack, true);
+  setAboard(t, 'b', false);
+  assert.equal(t.passengers[1].aboardBy, null);
+});
+
+test('nudge alerts only people still outside, only during a break, idempotent', () => {
+  const t = mk();
+  assert.throws(() => applyNudge(t, { id: 'n0' }), /during a break/);
+  for (const [i, to] of ['BOARDING', 'DEPARTED', 'ON_BREAK'].entries()) applyEvent(t, { id: String(i), to, mins: 20 });
+  setAboard(t, 'a');
+  const r = applyNudge(t, { id: 'n1' });
+  assert.deepEqual(r.notices.map((n) => n.passengerId), ['b']);
+  assert.equal(r.notices[0].kind, 'nudge');
+  assert.equal(applyNudge(t, { id: 'n1' }).duplicate, true);
+  assert.equal(t.nudges.length, 1);
+});

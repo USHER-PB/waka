@@ -65,8 +65,8 @@ export function applyEvent(trip, input, now = new Date()) {
   trip.stateAt = at;
   if (to === 'DEPARTED' && !trip.actualDepartAt) trip.actualDepartAt = at;
   // New break/roll round: everyone is "outside" until counted back in.
-  if (to === 'ON_BREAK') for (const p of trip.passengers) p.aboard = false;
-  if (to === 'DEPARTED') for (const p of trip.passengers) p.aboard = true;
+  if (to === 'ON_BREAK') for (const p of trip.passengers) { p.aboard = false; p.aboardBy = null; }
+  if (to === 'DEPARTED') for (const p of trip.passengers) { p.aboard = true; p.aboardBy = 'system'; }
 
   const notices = trip.passengers
     .filter((p) => audienceFor(to, p))
@@ -80,9 +80,33 @@ export function missing(trip) {
   return trip.passengers.filter((p) => !p.aboard);
 }
 
-export function setAboard(trip, passengerId, aboard = true) {
+// "20 of 30 back" for the current break.
+export function headcount(trip) {
+  const total = trip.passengers.length;
+  const back = trip.passengers.filter((p) => p.aboard).length;
+  const onBreak = trip.state === 'ON_BREAK' || trip.state === 'ROLLING';
+  return { back, total, outside: total - back, allBack: onBreak && total > 0 && back === total };
+}
+
+// by: 'self' (passenger tapped "I'm back"), 'conductor' (driver ticked/confirmed).
+export function setAboard(trip, passengerId, aboard = true, by = 'conductor') {
   const p = trip.passengers.find((x) => x.id === passengerId);
   if (!p) throw new Error('passenger not found');
   p.aboard = aboard;
+  p.aboardBy = aboard ? by : null;
   return p;
+}
+
+// "Hurry up": alert only the people still outside. Idempotent on id.
+export function applyNudge(trip, { id }, now = new Date()) {
+  if (!id) throw new Error('nudge id required');
+  trip.nudges = trip.nudges || [];
+  if (trip.nudges.some((n) => n.id === id)) return { duplicate: true, notices: [] };
+  if (trip.state !== 'ON_BREAK' && trip.state !== 'ROLLING') throw new Error('nudges only during a break');
+  const at = now.toISOString();
+  const out = missing(trip);
+  trip.nudges.push({ id, at, count: out.length });
+  const text = 'The bus is waiting for you. Come back NOW!';
+  const notices = out.map((p) => ({ tripId: trip.id, passengerId: p.id, phone: p.phone, state: trip.state, kind: 'nudge', text, at }));
+  return { duplicate: false, notices, count: out.length };
 }

@@ -21,7 +21,7 @@ export class Store {
     const trip = {
       id: this.token(), conductorKey: this.token(), route, origin, destination, scheduledAt,
       state: 'BOOKED', stateMins: null, stateAt: new Date().toISOString(), actualDepartAt: null,
-      passengers: [], events: [],
+      passengers: [], events: [], nudges: [],
     };
     this.data.trips[trip.id] = trip;
     this.save();
@@ -29,7 +29,7 @@ export class Store {
   }
   getTrip(id) { return this.data.trips[id] || null; }
   addPassenger(trip, { name, phone, hasLuggage }) {
-    const p = { id: this.token(), token: this.token(), name, phone, hasLuggage: !!hasLuggage, aboard: false };
+    const p = { id: this.token(), token: this.token(), name, phone, hasLuggage: !!hasLuggage, aboard: false, aboardBy: null };
     trip.passengers.push(p);
     this.save();
     return p;

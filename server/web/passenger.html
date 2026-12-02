@@ -3,6 +3,7 @@
 <h2 id="route">Your trip</h2><div class="mut" id="tix"></div>
 <div class="rail" id="rail"></div>
 <div class="glass hero" id="hero"><div class="kicker" id="kicker">Live</div><div class="big" id="msg">Loading...</div></div>
+<div class="glass miss" id="nudge" hidden><b>The bus is waiting for you.</b><br>Come back NOW!</div>
 <div class="mut" id="age"></div>
 <div class="bar" id="act" hidden></div>
 <script>
@@ -21,7 +22,9 @@ function draw(){
  act.hidden=!v.onBreakOrRolling;
  act.innerHTML=v.aboard?'<div class="mut">✅ You are counted on board.</div>':'<button class="btn" id="b">I am back on the bus</button>';
  const b=document.getElementById('b');if(b)b.onclick=async()=>{v=await(await fetch(`/api/p/${tok}/aboard`,{method:'POST'})).json();draw();};
- if(v.state==='ROLLING'&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
+ nudge.hidden=!v.nudgedAt;
+ const buzz=v.state==='ROLLING'||(v.nudgedAt&&v.nudgedAt!==window.lastNudge);window.lastNudge=v.nudgedAt;
+ if(buzz&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
 }
 load();setInterval(load,15000);new EventSource(`/api/p/${tok}/stream`).onmessage=load;
 </script>
