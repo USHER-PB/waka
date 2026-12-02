@@ -1,13 +1,17 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Waka Conductor</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
-<div id="net"></div><h2 id="route"></h2>
-<div class="rail" id="rail"></div>
+<header><div id="net"></div><h2 id="route"></h2><div class="rail" id="rail"></div></header>
+<div class="cols">
+<section class="col-main">
 <div class="glass hero"><div class="kicker">Current</div><div class="big" id="st">...</div></div>
 <div class="glass" id="hc" hidden><div class="row"><div><div class="kicker" style="color:var(--accent);font-weight:700;font-size:.75rem;letter-spacing:.12em">BACK ON THE BUS</div>
 <div class="big" id="hcN" style="font-size:2.6rem;font-weight:800">0 of 0</div></div><div id="hcMsg" class="mut" style="text-align:right"></div></div>
 <div class="meter"><div id="hcBar"></div></div></div>
 <div class="bento"><div class="tile"><b id="nAb">0</b>aboard</div><div class="tile"><b id="nBag">0</b>with bags</div><div class="tile warnt"><b id="nOut">0</b>outside</div></div>
 <div id="miss"></div>
+<div class="bar" id="btns"></div>
+</section>
+<section class="col-side">
 <h3>Passengers</h3><div id="pax"></div>
 <h3>Add walk-up passenger</h3>
 <form id="add" class="glass"><input type="text" name="name" placeholder="Name" required>
@@ -15,7 +19,8 @@
 <label><input type="checkbox" name="hasLuggage"> Has luggage</label>
 <button class="btn sec">Add</button><div id="link" class="mut"></div></form>
 <div class="mut" id="tools"><a href="#" id="rep">Pilot report</a> · <a href="#" id="liteT">Toggle lite mode</a></div>
-<div class="bar" id="btns"></div>
+</section>
+</div>
 <script>
 const [,, tripId]=location.pathname.split('/'), key=new URLSearchParams(location.search).get('key');
 const Q='waka-queue-'+tripId, api=p=>`/api/trips/${tripId}${p}?key=${key}`, esc=Waka.esc;

@@ -118,3 +118,17 @@ test('web push: subscribe, deliver to subscribed passenger only, prune dead subs
   assert.equal(store.findPassenger(tok).passenger.push.length, 0);
   server.close();
 });
+
+test('passenger view includes the trip history for the log', async () => {
+  const { server } = createApp({ log: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (p, b) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => [r.status, await r.json()]);
+  const [, trip] = await post('/api/trips', { origin: 'A', destination: 'B' });
+  const k = `?key=${trip.conductorKey}`;
+  const [, p] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Ada', phone: '650000001', hasLuggage: false });
+  await post(`/api/trips/${trip.id}/events${k}`, { id: 'e1', to: 'BOARDING', mins: 30 });
+  const v = await (await fetch(`${base}/api/p/${p.link.split('/')[2]}`)).json();
+  assert.deepEqual(v.history.map((h) => [h.type, h.mins]), [['BOARDING', 30]]);
+  server.close();
+});
