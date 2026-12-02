@@ -1,9 +1,10 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Waka</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
+<title>Waka</title><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#070b16"><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
 <h2 id="route">Your trip</h2><div class="mut" id="tix"></div>
 <div class="rail" id="rail"></div>
 <div class="glass hero" id="hero"><div class="kicker" id="kicker">Live</div><div class="big" id="msg">Loading...</div></div>
 <div class="glass miss" id="nudge" hidden><b>The bus is waiting for you.</b><br>Come back NOW!</div>
+<div class="glass" id="alerts" hidden></div>
 <div class="mut" id="age"></div>
 <div class="bar" id="act" hidden></div>
 <script>
@@ -26,5 +27,16 @@ function draw(){
  const buzz=v.state==='ROLLING'||(v.nudgedAt&&v.nudgedAt!==window.lastNudge);window.lastNudge=v.nudgedAt;
  if(buzz&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
 }
+function drawAlerts(){
+ const st=Waka.pushState();
+ alerts.hidden=st==='on'||st==='unsupported';
+ alerts.innerHTML={
+  'need-install':'<b>Get alerts on your iPhone</b><br><span class="mut">Tap the Share button, choose "Add to Home Screen", then open Waka from your home screen and turn on alerts.</span>',
+  'denied':'<b>Alerts are blocked</b><br><span class="mut">Allow notifications for this site in your browser settings.</span>',
+  'off':'<b>Get alerts even when this page is closed</b><button class="btn" id="en">Turn on alerts</button>'}[st]||'';
+ const en=document.getElementById('en');if(en)en.onclick=async()=>{en.disabled=true;await Waka.enablePush(tok);drawAlerts();};
+}
+drawAlerts();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 load();setInterval(load,15000);new EventSource(`/api/p/${tok}/stream`).onmessage=load;
 </script>

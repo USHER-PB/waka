@@ -51,7 +51,7 @@ function draw(){
   const act=!p.aboard?`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',true)">On board</button>`
    :p.aboardBy==='self'?`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',true)">Confirm</button><button class="btn sec" style="width:auto;margin:0 0 0 .3rem" onclick="aboard('${p.id}',false)">Undo</button>`
    :`<button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',false)">Undo</button>`;
-  return `<div class="glass row ${!p.aboard&&brk?'miss':''}"><span>${esc(p.name)}${p.hasLuggage?' 🧳':''}<br><span class="mut">${label(p)}${!p.aboard&&brk?' · '+esc(p.phone):''}</span></span><span>${act}</span></div>`;}).join('');
+  return `<div class="glass row ${!p.aboard&&brk?'miss':''}"><span>${esc(p.name)}${p.hasLuggage?' 🧳':''}<br><span class="mut">${p.alertsOn?'🔔 ':''}${label(p)}${!p.aboard&&brk?' · '+esc(p.phone):''}</span></span><span>${act}</span></div>`;}).join('');
 }
 async function nudge(){
  const r=await fetch(api('/nudge'),{method:'POST',body:JSON.stringify({id:crypto.randomUUID()})});
@@ -65,7 +65,9 @@ function press(to){
 async function aboard(passengerId,v){await fetch(api('/aboard'),{method:'POST',body:JSON.stringify({passengerId,aboard:v})});refresh();}
 add.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(add));d.hasLuggage=!!d.hasLuggage;
  const r=await(await fetch(api('/passengers'),{method:'POST',body:JSON.stringify(d)})).json();
- link.innerHTML=`Added. Send them: <a href="${r.link}">${location.origin}${r.link}</a>`;add.reset();refresh();};
+ const txt=Waka.shareText(d.name,view?view.route:'bus',r.link);
+ link.innerHTML=`Added. <button type="button" class="btn sec" id="sh">Send their link</button>`;
+ document.getElementById('sh').onclick=()=>Waka.share(txt);add.reset();refresh();};
 liteT.onclick=e=>{e.preventDefault();const on=!document.documentElement.classList.contains('lite');localStorage.setItem('waka-lite',on?'1':'0');location.reload();};
 new EventSource(api('/stream')).onmessage=refresh;
 setInterval(flush,15000);addEventListener('online',flush);flush();
