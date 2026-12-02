@@ -118,3 +118,29 @@ test('web push: subscribe, deliver to subscribed passenger only, prune dead subs
   assert.equal(store.findPassenger(tok).passenger.push.length, 0);
   server.close();
 });
+
+test('deploy basics: healthz, security headers, backup export, rate limit', async () => {
+  const { server } = createApp({ log: () => {}, adminKey: 'k', rateLimit: 3 });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const h = await fetch(`${base}/healthz`);
+  assert.equal(h.status, 200);
+  assert.equal(h.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal((await fetch(`${base}/api/admin/export`)).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/export?key=bad`)).status, 401);
+  const ok = await fetch(`${base}/api/admin/export?key=k`);
+  assert.equal(ok.status, 200);
+  assert.ok(!JSON.stringify(await ok.json()).includes('privateKey'));
+  const codes = [];
+  for (let i = 0; i < 5; i++) codes.push((await fetch(`${base}/api/trips?key=k`, { method: 'POST', body: JSON.stringify({ origin: 'A', destination: 'B' }) })).status);
+  assert.deepEqual(codes.slice(0, 3), [201, 201, 201]);
+  assert.equal(codes[4], 429);
+  server.close();
+});
+
+test('export is refused when no admin key is configured', async () => {
+  const { server } = createApp({ log: () => {}, adminKey: undefined });
+  await new Promise((r) => server.listen(0, r));
+  assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/api/admin/export`)).status, 401);
+  server.close();
+});

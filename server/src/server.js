@@ -10,7 +10,7 @@ import { applyEvent, applyNudge, headcount, missing, setAboard, render, MESSAGES
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.join(here, '..', 'web');
 
-export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey = process.env.WAKA_ADMIN_KEY, log = console.log } = {}) {
+export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey = process.env.WAKA_ADMIN_KEY, rateLimit = 240, log = console.log } = {}) {
   const store = new Store(dataFile);
   const notifier = createNotifier({ outboxFile, log });
   const vapid = loadVapid(vapidFile);
@@ -58,9 +58,24 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
       ? trip.nudges[trip.nudges.length - 1].at : null,
   });
 
+  // tiny in-memory rate limit for writes: protects a public deployment from floods
+  const hits = new Map();
+  const limited = (req) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    const minute = Math.floor(Date.now() / 60000);
+    const h = hits.get(ip);
+    if (!h || h.minute !== minute) { hits.set(ip, { minute, n: 1 }); if (hits.size > 5000) hits.clear(); return false; }
+    return ++h.n > rateLimit;
+  };
+
   const handler = async (req, res) => {
     try {
+      // keys live in URLs, so never leak them through Referer; no sniffing
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       const url = new URL(req.url, 'http://x');
+      if (url.pathname === '/healthz') return json(res, 200, { ok: true });
+      if (req.method === 'POST' && limited(req)) return json(res, 429, { error: 'slow down' });
       const parts = url.pathname.split('/').filter(Boolean);
       const key = url.searchParams.get('key');
 
@@ -80,6 +95,12 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
       if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
         res.writeHead(200, { 'content-type': 'application/manifest+json' });
         return res.end(fs.readFileSync(path.join(webDir, 'manifest.webmanifest')));
+      }
+      // Backup: download all trips (never the push keys). Needs an admin key to be set.
+      if (req.method === 'GET' && url.pathname === '/api/admin/export') {
+        if (!adminKey || key !== adminKey) return json(res, 401, { error: 'admin key required' });
+        res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="waka-backup.json"' });
+        return res.end(JSON.stringify(store.data, null, 2));
       }
       if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { publicKey: vapid.publicKey });
 
@@ -182,10 +203,15 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT || 3000);
-  const { server } = createApp({
-    dataFile: path.join(here, '..', 'data', 'waka.json'),
-    vapidFile: path.join(here, '..', 'data', 'vapid.json'),
-    outboxFile: path.join(here, '..', 'data', 'outbox.log'),
+  // WAKA_DATA_DIR: point this at a persistent disk/volume when hosting.
+  const dataDir = process.env.WAKA_DATA_DIR || path.join(here, '..', 'data');
+  const { server, store } = createApp({
+    dataFile: path.join(dataDir, 'waka.json'),
+    outboxFile: path.join(dataDir, 'outbox.log'),
+    vapidFile: path.join(dataDir, 'vapid.json'),
   });
-  server.listen(port, () => console.log(`Waka prototype on http://localhost:${port}`));
+  server.listen(port, '0.0.0.0', () => console.log(`Waka on port ${port}, data in ${dataDir}${process.env.WAKA_ADMIN_KEY ? '' : ' (WARNING: no WAKA_ADMIN_KEY set)'}`));
+  const stop = () => { store.save(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
 }

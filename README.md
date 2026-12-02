@@ -18,6 +18,7 @@ Start here: [`docs/`](./docs/README.md)
 - [04 — Architecture](./docs/04-architecture.md)
 - [05 — Competitor Check](./docs/05-competitors.md)
 - [06 — Run the pilot (free)](./docs/06-run-the-pilot.md)
+- [07 — Hosting](./docs/07-hosting.md)
 
 ## Scope (MVP)
 
