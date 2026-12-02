@@ -1,15 +1,15 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waka</title><link rel="stylesheet" href="/static/waka.css">
-<h1>Waka 🚌</h1><p class="mut">Agency setup (pilot): create a trip, then add passengers.</p>
-<form id="f" class="card"><input type="text" name="origin" placeholder="From (e.g. Douala)" required>
+<title>Waka</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
+<h1 style="font-size:2.4rem">Waka 🚌</h1><p class="mut">Agency setup (pilot): create a trip, then add passengers.</p>
+<form id="f" class="glass"><input type="text" name="origin" placeholder="From (e.g. Douala)" required>
 <input type="text" name="destination" placeholder="To (e.g. Yaoundé)" required>
 <input type="text" name="scheduledAt" placeholder="Ticket time (e.g. 18:00)"><button class="btn">Create trip</button></form>
 <div id="out"></div>
 <script>
 f.onsubmit=async e=>{e.preventDefault();
  const r=await(await fetch('/api/trips',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(f)))})).json();
- out.innerHTML=`<div class="card"><b>Conductor link</b> (conductor only; add walk-up passengers there too):<br><a href="/c/${r.id}?key=${r.conductorKey}">Open conductor screen</a></div>
- <h3>Add passenger</h3><form id="p" class="card"><input type="text" name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Phone (WhatsApp)" required>
+ out.innerHTML=`<div class="glass"><b>Conductor link</b> (conductor only; add walk-up passengers there too):<br><a href="/c/${r.id}?key=${r.conductorKey}">Open conductor screen</a></div>
+ <h3>Add passenger</h3><form id="p" class="glass"><input type="text" name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Phone (WhatsApp)" required>
  <label><input type="checkbox" name="hasLuggage"> Has luggage</label><button class="btn sec">Add</button></form><ul id="l"></ul>`;
  document.getElementById('p').onsubmit=async ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));d.hasLuggage=!!d.hasLuggage;
   const x=await(await fetch(`/api/trips/${r.id}/passengers?key=${r.conductorKey}`,{method:'POST',body:JSON.stringify(d)})).json();

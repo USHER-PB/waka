@@ -34,6 +34,10 @@ test('serves the shared stylesheet and pages', async () => {
   const css = await fetch(`${base}/static/waka.css`);
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type'), /text\/css/);
+  const js = await fetch(`${base}/static/waka.js`);
+  assert.equal(js.status, 200);
+  assert.match(js.headers.get('content-type'), /javascript/);
+  assert.equal((await fetch(`${base}/static/../src/server.js`)).status, 404);
   assert.equal((await fetch(`${base}/`)).status, 200);
   server.close();
 });

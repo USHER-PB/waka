@@ -1,24 +1,25 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waka</title><link rel="stylesheet" href="/static/waka.css">
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Waka</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
 <h2 id="route">Your trip</h2><div class="mut" id="tix"></div>
-<div class="stage"><div class="track" id="track"></div><div class="bus" id="bus">🚌</div></div>
-<div class="stage"><div class="card hot" id="card"><h1 id="msg" style="font-size:1.4rem">Loading...</h1></div></div>
-<div class="mut" id="age"></div><div id="act"></div>
+<div class="rail" id="rail"></div>
+<div class="glass hero" id="hero"><div class="kicker" id="kicker">Live</div><div class="big" id="msg">Loading...</div></div>
+<div class="mut" id="age"></div>
+<div class="bar" id="act" hidden></div>
 <script>
 const tok=location.pathname.split('/')[2];let v;
-const ORDER=['BOOKED','LOADING_BAGS','BOARDING','DEPARTED','ON_BREAK','ROLLING','ARRIVED'];
-const SHORT={BOOKED:'Booked',LOADING_BAGS:'Bags',BOARDING:'Board',DEPARTED:'Gone',ON_BREAK:'Break',ROLLING:'Leave',ARRIVED:'Done'};
+const TITLE={BOOKED:'Stay home',LOADING_BAGS:'Bring your bags',BOARDING:'Come and board',DEPARTED:'On the road',ON_BREAK:'Break stop',ROLLING:'Back on the bus NOW',ARRIVED:'You have arrived'};
 async function load(){try{v=await(await fetch(`/api/p/${tok}`)).json();draw();}catch{age.textContent='No signal: showing the last known update.'}}
 function draw(){
- const i=ORDER.indexOf(v.state);
+ Waka.setState(v.state);
  route.textContent=v.route; tix.textContent=`Ticket time ${v.scheduledAt||'?'} (not reliable: wait for our alert)`;
- track.innerHTML=ORDER.map((s,k)=>`<div class="tile ${k<i?'done':k===i?'now':''}">${SHORT[s]}</div>`).join('');
- bus.style.marginLeft=`calc(${i/(ORDER.length-1)} * (100% - 2rem))`;
- msg.textContent=v.message||'No update yet. Stay home: we will tell you when to come.';
- card.className='card hot'+(v.state==='ROLLING'?' urgent':'');
+ rail.innerHTML=Waka.rail(v.state);
+ kicker.textContent=TITLE[v.state];
+ msg.textContent=v.message||'No update yet. We will tell you when to come.';
+ hero.className='glass hero'+(v.state==='ROLLING'?' urgent':'');
  const m=Math.round((Date.now()-new Date(v.lastRealUpdateAt))/60000);
  age.textContent=`Last update ${m} min ago.`;
- act.innerHTML=v.onBreakOrRolling?(v.aboard?'<div class="card">✅ You are counted on board.</div>':'<button class="btn" id="b">I am back on the bus</button>'):'';
+ act.hidden=!v.onBreakOrRolling;
+ act.innerHTML=v.aboard?'<div class="mut">✅ You are counted on board.</div>':'<button class="btn" id="b">I am back on the bus</button>';
  const b=document.getElementById('b');if(b)b.onclick=async()=>{v=await(await fetch(`/api/p/${tok}/aboard`,{method:'POST'})).json();draw();};
  if(v.state==='ROLLING'&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
 }

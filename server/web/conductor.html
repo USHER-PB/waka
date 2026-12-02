@@ -1,28 +1,25 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waka Conductor</title><link rel="stylesheet" href="/static/waka.css">
-<div id="net"></div>
-<h2 id="route"></h2>
-<div class="stage"><div class="track" id="track"></div><div class="bus" id="bus">🚌</div></div>
-<div class="stage"><div class="card hot"><div class="mut">Current</div><h1 id="st">...</h1></div></div>
-<div id="btns"></div>
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Waka Conductor</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
+<div id="net"></div><h2 id="route"></h2>
+<div class="rail" id="rail"></div>
+<div class="glass hero"><div class="kicker">Current</div><div class="big" id="st">...</div></div>
+<div class="bento"><div class="tile"><b id="nAb">0</b>aboard</div><div class="tile"><b id="nBag">0</b>with bags</div><div class="tile warnt"><b id="nOut">0</b>outside</div></div>
 <div id="miss"></div>
 <h3>Passengers</h3><div id="pax"></div>
 <h3>Add walk-up passenger</h3>
-<form id="add" class="card"><input type="text" name="name" placeholder="Name" required>
+<form id="add" class="glass"><input type="text" name="name" placeholder="Name" required>
 <input type="tel" name="phone" placeholder="Phone (WhatsApp)" required>
 <label><input type="checkbox" name="hasLuggage"> Has luggage</label>
 <button class="btn sec">Add</button><div id="link" class="mut"></div></form>
+<div class="mut"><a href="#" id="liteT">Toggle lite mode</a></div>
+<div class="bar" id="btns"></div>
 <script>
 const [,, tripId]=location.pathname.split('/'), key=new URLSearchParams(location.search).get('key');
-const Q='waka-queue-'+tripId, api=p=>`/api/trips/${tripId}${p}?key=${key}`;
-const ORDER=['BOOKED','LOADING_BAGS','BOARDING','DEPARTED','ON_BREAK','ROLLING','ARRIVED'];
-const SHORT={BOOKED:'Booked',LOADING_BAGS:'Bags',BOARDING:'Board',DEPARTED:'Gone',ON_BREAK:'Break',ROLLING:'Leave',ARRIVED:'Done'};
+const Q='waka-queue-'+tripId, api=p=>`/api/trips/${tripId}${p}?key=${key}`, esc=Waka.esc;
 const LABEL={LOADING_BAGS:'Loading bags',BOARDING:'Boarding',DEPARTED:'Departed',ON_BREAK:'Break stop',ROLLING:'Leaving soon!',ARRIVED:'Arrived'};
-const ASK=new Set(['LOADING_BAGS','BOARDING','ON_BREAK','ROLLING']);
-const DEF={LOADING_BAGS:30,BOARDING:30,ON_BREAK:20,ROLLING:10};
+const ASK=new Set(['LOADING_BAGS','BOARDING','ON_BREAK','ROLLING']), DEF={LOADING_BAGS:30,BOARDING:30,ON_BREAK:20,ROLLING:10};
 let view=null;
 const queue=()=>JSON.parse(localStorage.getItem(Q)||'[]'), saveQ=q=>localStorage.setItem(Q,JSON.stringify(q));
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function flush(){
  let q=queue();
  while(q.length){try{const r=await fetch(api('/events'),{method:'POST',body:JSON.stringify(q[0])});
@@ -33,16 +30,13 @@ async function flush(){
 async function refresh(){try{view=await(await fetch(api(''))).json();draw();}catch{}}
 function draw(){
  if(!view)return;
- const i=ORDER.indexOf(view.state);
- route.textContent=view.route;
+ Waka.setState(view.state);route.textContent=view.route;rail.innerHTML=Waka.rail(view.state);
  st.textContent=LABEL[view.state]||'Booked';
- track.innerHTML=ORDER.map((s,k)=>`<div class="tile ${k<i?'done':k===i?'now':''}">${SHORT[s]}</div>`).join('');
- bus.style.marginLeft=`calc(${i/(ORDER.length-1)} * (100% - 2rem))`;
+ const P=view.passengers;nAb.textContent=P.filter(p=>p.aboard).length;nBag.textContent=P.filter(p=>p.hasLuggage).length;nOut.textContent=view.missing.length;
  btns.innerHTML='';
- for(const to of view.next){const b=document.createElement('button');
-  b.className='btn'+(to==='ROLLING'?' warn':'');b.textContent=LABEL[to];b.onclick=()=>press(to);btns.appendChild(b);}
- miss.innerHTML=view.missing.length?`<div class="miss"><b>Still outside (${view.missing.length})</b><br>${view.missing.map(p=>esc(p.name)+' '+esc(p.phone)).join('<br>')}</div>`:'';
- pax.innerHTML=view.passengers.map(p=>`<div class="card row"><span>${p.aboard?'✅':'⬜'} ${esc(p.name)}${p.hasLuggage?' 🧳':''}</span>
+ for(const to of view.next){const b=document.createElement('button');b.className='btn';b.textContent=LABEL[to];b.onclick=()=>press(to);btns.appendChild(b);}
+ miss.innerHTML=view.missing.length?`<div class="glass miss"><b>Still outside (${view.missing.length})</b><br>${view.missing.map(p=>esc(p.name)+' '+esc(p.phone)).join('<br>')}</div>`:'';
+ pax.innerHTML=P.map(p=>`<div class="glass row"><span>${p.aboard?'✅':'⬜'} ${esc(p.name)}${p.hasLuggage?' 🧳':''}</span>
   <button class="btn sec" style="width:auto;margin:0" onclick="aboard('${p.id}',${!p.aboard})">${p.aboard?'Undo':'On board'}</button></div>`).join('');
 }
 function press(to){
@@ -54,5 +48,6 @@ async function aboard(passengerId,v){await fetch(api('/aboard'),{method:'POST',b
 add.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(add));d.hasLuggage=!!d.hasLuggage;
  const r=await(await fetch(api('/passengers'),{method:'POST',body:JSON.stringify(d)})).json();
  link.innerHTML=`Added. Send them: <a href="${r.link}">${location.origin}${r.link}</a>`;add.reset();refresh();};
+liteT.onclick=e=>{e.preventDefault();const on=!document.documentElement.classList.contains('lite');localStorage.setItem('waka-lite',on?'1':'0');location.reload();};
 setInterval(flush,5000);addEventListener('online',flush);flush();
 </script>
