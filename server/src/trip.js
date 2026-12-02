@@ -58,7 +58,8 @@ export function applyEvent(trip, input, now = new Date()) {
     throw new Error(`illegal transition ${trip.state} -> ${to}`);
   }
   const at = now.toISOString();
-  const event = { id, type: to, from: trip.state, mins: mins ?? null, at, source };
+  // snapshot BEFORE the state changes: at a roll-out this is who was back when the bus left
+  const event = { id, type: to, from: trip.state, mins: mins ?? null, at, source, headcount: headcount(trip) };
   trip.events.push(event);
   trip.state = to;
   trip.stateMins = mins ?? null;
@@ -71,6 +72,7 @@ export function applyEvent(trip, input, now = new Date()) {
   const notices = trip.passengers
     .filter((p) => audienceFor(to, p))
     .map((p) => ({ tripId: trip.id, passengerId: p.id, phone: p.phone, state: to, text: render(to, trip, mins), at }));
+  event.notified = notices.length;
   return { trip, event, notices };
 }
 

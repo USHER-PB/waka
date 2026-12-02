@@ -14,7 +14,7 @@
 <input type="tel" name="phone" placeholder="Phone (WhatsApp)" required>
 <label><input type="checkbox" name="hasLuggage"> Has luggage</label>
 <button class="btn sec">Add</button><div id="link" class="mut"></div></form>
-<div class="mut"><a href="#" id="liteT">Toggle lite mode</a></div>
+<div class="mut" id="tools"><a href="#" id="rep">Pilot report</a> · <a href="#" id="liteT">Toggle lite mode</a></div>
 <div class="bar" id="btns"></div>
 <script>
 const [,, tripId]=location.pathname.split('/'), key=new URLSearchParams(location.search).get('key');
@@ -40,6 +40,8 @@ function draw(){
  hc.hidden=!brk;hcN.textContent=`${H.back} of ${H.total}`;hcBar.style.width=(H.total?H.back/H.total*100:0)+'%';
  hcMsg.innerHTML=H.allBack?'<b style="color:var(--accent)">All back.<br>Ready to go.</b>':`${H.outside} still out`;
  btns.innerHTML='';
+ if(view.demo&&brk&&H.outside>0){const b=document.createElement('button');b.className='btn sec';b.textContent='Demo: simulate passengers returning';
+  b.onclick=async()=>{await fetch(api('/simulate'),{method:'POST'});net.textContent='Passengers will drift back over the next seconds...';};btns.appendChild(b);}
  if(brk&&H.outside>0){const n=view.nudges.length;const b=document.createElement('button');b.className='btn warn';
   b.textContent=`Hurry up: alert ${H.outside} still out`+(n?` (sent ${n}x)`:'');b.onclick=nudge;btns.appendChild(b);}
  for(const to of view.next){const b=document.createElement('button');b.className='btn';b.textContent=LABEL[to];b.onclick=()=>press(to);btns.appendChild(b);}
@@ -68,6 +70,7 @@ add.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormDat
  const txt=Waka.shareText(d.name,view?view.route:'bus',r.link);
  link.innerHTML=`Added. <button type="button" class="btn sec" id="sh">Send their link</button>`;
  document.getElementById('sh').onclick=()=>Waka.share(txt);add.reset();refresh();};
+rep.href=`/r/${tripId}?key=${key}`;
 liteT.onclick=e=>{e.preventDefault();const on=!document.documentElement.classList.contains('lite');localStorage.setItem('waka-lite',on?'1':'0');location.reload();};
 new EventSource(api('/stream')).onmessage=refresh;
 setInterval(flush,15000);addEventListener('online',flush);flush();

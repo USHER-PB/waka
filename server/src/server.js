@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { createNotifier } from './notify.js';
 import { createPushSender, loadVapid } from './push.js';
+import { parseRoster } from './roster.js';
+import { buildReport } from './report.js';
 import { applyEvent, applyNudge, headcount, missing, setAboard, render, MESSAGES, TRANSITIONS } from './trip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.join(here, '..', 'web');
 
-export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey = process.env.WAKA_ADMIN_KEY, log = console.log } = {}) {
+export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey = process.env.WAKA_ADMIN_KEY, tzOffsetMin = Number(process.env.WAKA_TZ_OFFSET_MIN ?? 60), demoDelayMs = 15000, log = console.log } = {}) {
   const store = new Store(dataFile);
   const notifier = createNotifier({ outboxFile, log });
   const vapid = loadVapid(vapidFile);
@@ -41,7 +43,7 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
   const conductorView = (trip) => ({
     id: trip.id, route: trip.route, origin: trip.origin, destination: trip.destination,
     scheduledAt: trip.scheduledAt, state: trip.state, stateAt: trip.stateAt,
-    next: TRANSITIONS[trip.state], passengers: trip.passengers.map(({ token, push, ...p }) => ({ ...p, alertsOn: !!push?.length })),
+    demo: !!trip.demo, next: TRANSITIONS[trip.state], passengers: trip.passengers.map(({ token, push, ...p }) => ({ ...p, alertsOn: !!push?.length })),
     missing: missing(trip).map((p) => ({ id: p.id, name: p.name, phone: p.phone })),
     headcount: headcount(trip), nudges: trip.nudges || [],
     events: trip.events,
@@ -66,6 +68,7 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
 
       if (req.method === 'GET' && parts[0] === 'c' && parts[1]) return page(res, 'conductor.html');
       if (req.method === 'GET' && parts[0] === 'p' && parts[1]) return page(res, 'passenger.html');
+      if (req.method === 'GET' && parts[0] === 'r' && parts[1]) return page(res, 'report.html');
       if (req.method === 'GET' && url.pathname === '/') return page(res, 'index.html');
       const STATIC = { '/static/waka.css': 'text/css', '/static/waka.js': 'text/javascript', '/static/icon.svg': 'image/svg+xml' };
       if (req.method === 'GET' && STATIC[url.pathname]) {
@@ -84,6 +87,16 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
       if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { publicKey: vapid.publicKey });
 
       if (parts[0] !== 'api') return json(res, 404, { error: 'not found' });
+
+      // POST /api/demo: a fake trip with fake passengers to try the whole idea alone
+      if (req.method === 'POST' && parts[1] === 'demo' && parts.length === 2) {
+        if (adminKey && key !== adminKey) return json(res, 401, { error: 'admin key required' });
+        const trip = store.createTrip({ route: 'Douala - Yaounde (demo)', origin: 'Douala', destination: 'Yaounde', scheduledAt: '18:00' });
+        trip.demo = true;
+        const names = ['You (demo)', 'Ngono Marie', 'Tchamba Paul', 'Fotso Alain', 'Mbarga Josiane', 'Nkeng Brice', 'Atangana Rose', 'Kamga Yves', 'Biya Claire', 'Essomba Luc', 'Ndi Sandrine', 'Abena Joel'];
+        names.forEach((n, i) => store.addPassenger(trip, { name: n, phone: `65000000${String(i).padStart(2, '0')}`, hasLuggage: i % 3 === 0 }));
+        return json(res, 201, { id: trip.id, conductor: `/c/${trip.id}?key=${trip.conductorKey}`, passenger: `/p/${trip.passengers[0].token}`, report: `/r/${trip.id}?key=${trip.conductorKey}` });
+      }
 
       // POST /api/trips  (agency/admin)
       if (req.method === 'POST' && parts[1] === 'trips' && parts.length === 2) {
@@ -111,6 +124,33 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
         if (key !== trip.conductorKey) return json(res, 401, { error: 'conductor key required' });
 
         if (req.method === 'GET' && parts.length === 3) return json(res, 200, conductorView(trip));
+
+        if (req.method === 'GET' && parts[3] === 'report') return json(res, 200, buildReport(trip, { tzOffsetMin }));
+
+        // paste a whole bus at once: "name, phone, bags" per line
+        if (req.method === 'POST' && parts[3] === 'bulk') {
+          const b = await readBody(req);
+          const rows = parseRoster(b.text);
+          if (rows.length > 200) return json(res, 400, { error: 'max 200 passengers at a time' });
+          const results = rows.map((r) => {
+            if (r.error) return { line: r.line, error: r.error, raw: r.raw };
+            const p = store.addPassenger(trip, r);
+            return { line: r.line, id: p.id, name: r.name, hasLuggage: r.hasLuggage, link: `/p/${p.token}` };
+          });
+          return json(res, 200, { added: results.filter((x) => x.link).length, results });
+        }
+
+        // demo only: passengers (except "You") drift back from the break at random moments
+        if (req.method === 'POST' && parts[3] === 'simulate') {
+          if (!trip.demo) return json(res, 403, { error: 'simulation is for demo trips only' });
+          if (trip.state !== 'ON_BREAK' && trip.state !== 'ROLLING') return json(res, 409, { error: 'start a break first' });
+          const who = missing(trip).filter((p) => !p.name.startsWith('You'));
+          who.forEach((p, i) => setTimeout(() => {
+            if (trip.state !== 'ON_BREAK' && trip.state !== 'ROLLING') return;
+            setAboard(trip, p.id, true, 'self'); store.save(); ping(trip.id);
+          }, Math.round(demoDelayMs * Math.random() * (0.3 + (i % 3) / 3))).unref());
+          return json(res, 200, { scheduled: who.length });
+        }
 
         if (req.method === 'POST' && parts[3] === 'events') {
           const b = await readBody(req);

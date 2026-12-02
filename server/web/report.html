@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Waka pilot report</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
+<h2 id="route">Pilot report</h2><div class="mut" id="sub"></div>
+<div id="body">Loading...</div>
+<script>
+const id=location.pathname.split('/')[2],key=new URLSearchParams(location.search).get('key'),esc=Waka.esc;
+const NAME={BOOKED:'Booked',LOADING_BAGS:'Loading bags',BOARDING:'Boarding',DEPARTED:'Departed',ON_BREAK:'Break stop',ROLLING:'Leaving soon',ARRIVED:'Arrived'};
+const hm=iso=>new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+const tile=(n,l)=>`<div class="tile"><b>${n}</b>${l}</div>`;
+fetch(`/api/trips/${id}/report?key=${key}`).then(r=>r.json()).then(r=>{
+ route.textContent=r.route; sub.textContent=`Ticket time ${r.scheduledAt||'?'}`;
+ if(r.empty){body.innerHTML='<div class="glass">No buttons pressed yet. Run the trip first.</div>';return;}
+ const d=r.departure,c=r.conductor,a=r.alerts;
+ let h='<h3>How long did people really wait?</h3><div class="bento">'
+  +tile(d.minutesAfterTicketTime!=null?(d.minutesAfterTicketTime>0?'+':'')+d.minutesAfterTicketTime+' min':'?','left vs ticket time')
+  +tile(d.boardingToDepartedMins!=null?d.boardingToDepartedMins+' min':'?','boarding to departure')
+  +tile(d.announcementErrorMins!=null?(d.announcementErrorMins>0?'+':'')+d.announcementErrorMins+' min':'?','vs what we announced')+'</div>';
+ h+='<h3>Conductor</h3><div class="bento">'+tile(c.buttonPresses,'button presses')+tile(r.timeline.length,'steps recorded')
+  +tile(c.skippedSteps.length?c.skippedSteps.length:'0','steps skipped')+'</div>'
+  +(c.skippedSteps.length?`<div class="mut">Skipped: ${c.skippedSteps.map(s=>NAME[s]).join(', ')}</div>`:'');
+ h+='<h3>Alerts</h3><div class="bento">'+tile(a.passengersWithAlertsOn+'/'+a.passengers,'turned alerts on')+tile(a.messagesQueued,'alerts sent')+tile(a.hurryUps,'hurry-ups')+'</div>';
+ h+='<h3>Breaks</h3>'+(r.breaks.length?r.breaks.map((b,i)=>`<div class="glass${b.leftBehind?' miss':''}"><b>Break ${i+1}</b> at ${hm(b.startedAt)}<br>
+  Announced ${b.announcedBreakMins??'?'} min, actually ${b.actualBreakMins??'ongoing'} min<br>
+  ${b.backWhenLeaving?`Bus left with <b>${b.backWhenLeaving.back} of ${b.backWhenLeaving.total}</b> back`+(b.leftBehind?` (${b.leftBehind} missing!)`:' (everyone)'):'Still in progress'}<br>Hurry-ups sent: ${b.hurryUpsSent}</div>`).join(''):'<div class="mut">No breaks.</div>');
+ h+='<h3>Timeline</h3>'+r.timeline.map(e=>`<div class="glass row"><span>${NAME[e.type]}${e.announcedMins?` <span class="mut">(said ${e.announcedMins} min)</span>`:''}</span><span class="mut">${hm(e.at)} · +${e.minutesIn} min</span></div>`).join('');
+ body.innerHTML=h;
+});
+</script>

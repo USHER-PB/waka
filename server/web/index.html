@@ -1,11 +1,16 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waka</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js"></script>
+<title>Waka</title><link rel="stylesheet" href="/static/waka.css"><script src="/static/waka.js">demo.onclick=async()=>{const k=ak.value;const res=await fetch('/api/demo'+(k?'?key='+encodeURIComponent(k):''),{method:'POST'});
+ if(res.status===401){err.textContent='Wrong or missing admin key.';return;}
+ const d=await res.json();out.innerHTML=`<div class="glass"><b>Demo ready.</b> Open these two side by side (two tabs or two phones):<br><br>
+ <a href="${d.conductor}" target="_blank">1. Conductor screen</a><br><a href="${d.passenger}" target="_blank">2. Passenger screen ("You")</a><br><a href="${d.report}" target="_blank">3. Pilot report</a><br><br>
+ <span class="mut">Press Boarding, Departed, Break stop on the conductor screen, then "Demo: simulate passengers returning".</span></div>`;};
+</script>
 <h1 style="font-size:2.4rem">Waka 🚌</h1><p class="mut">Agency setup: create a trip, then add passengers and send each their link.</p>
 <form id="f" class="glass"><input type="password" name="adminKey" id="ak" placeholder="Admin key (if one is set)">
 <input type="text" name="origin" placeholder="From (e.g. Douala)" required>
 <input type="text" name="destination" placeholder="To (e.g. Yaoundé)" required>
 <input type="text" name="scheduledAt" placeholder="Ticket time (e.g. 18:00)"><button class="btn">Create trip</button><div id="err" class="mut"></div></form>
-<div id="out"></div>
+<button class="btn sec" id="demo" type="button">Try a demo trip (12 fake passengers)</button><div id="out"></div>
 <script>
 ak.value=localStorage.getItem('waka-admin')||'';
 f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));const k=d.adminKey;delete d.adminKey;
@@ -16,13 +21,24 @@ f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(
  out.innerHTML=`<div class="glass"><b>Conductor link</b> (conductor only; walk-up passengers are added there too):<br>
  <a href="/c/${r.id}?key=${r.conductorKey}">Open conductor screen</a>
  <button class="btn sec" id="cs">Send to conductor</button></div>
- <h3>Add passenger</h3><form id="p" class="glass"><input type="text" name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Phone" required>
+ <h3>Paste the whole bus</h3><form id="bulk" class="glass"><textarea name="text" rows="6" placeholder="One per line: name, phone, bags yes/no&#10;Ngono Marie, 650000001, yes&#10;Tchamba Paul, 650000002, no" style="width:100%;border-radius:.9rem;padding:.7rem;background:rgba(0,0,0,.25);color:inherit;border:1px solid var(--edge);font:inherit"></textarea><button class="btn sec">Add all</button><div id="bres" class="mut"></div></form>
+ <h3>Or add one passenger</h3><form id="p" class="glass"><input type="text" name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Phone" required>
  <label><input type="checkbox" name="hasLuggage"> Has luggage</label><button class="btn sec">Add</button></form><div id="l"></div>`;
  document.getElementById('cs').onclick=()=>Waka.share('Waka conductor screen for '+route+' (keep private): '+location.origin+'/c/'+r.id+'?key='+r.conductorKey);
+ document.getElementById('bulk').onsubmit=async ev=>{ev.preventDefault();
+  const res=await(await fetch(`/api/trips/${r.id}/bulk?key=${r.conductorKey}`,{method:'POST',body:JSON.stringify({text:ev.target.text.value})})).json();
+  bres.innerHTML=`Added ${res.added}. `+res.results.filter(x=>x.error).map(x=>`<br>Line ${x.line}: ${Waka.esc(x.error)} (${Waka.esc(x.raw)})`).join('');
+  for(const x of res.results.filter(y=>y.link)){const row=document.createElement('div');row.className='glass row';row.append(x.name);const b=document.createElement('button');b.className='btn sec';b.style.cssText='width:auto;margin:0';b.textContent='Send link';b.onclick=()=>Waka.share(Waka.shareText(x.name,route,x.link));row.append(b);l.append(row);}
+  if(res.added)ev.target.reset();};
  document.getElementById('p').onsubmit=async ev=>{ev.preventDefault();const x=Object.fromEntries(new FormData(ev.target));x.hasLuggage=!!x.hasLuggage;
   const q=await(await fetch(`/api/trips/${r.id}/passengers?key=${r.conductorKey}`,{method:'POST',body:JSON.stringify(x)})).json();
   const row=document.createElement('div');row.className='glass row';row.append(x.name);
   const b=document.createElement('button');b.className='btn sec';b.style.cssText='width:auto;margin:0';b.textContent='Send link';
   b.onclick=()=>Waka.share(Waka.shareText(x.name,route,q.link));row.append(b);l.append(row);ev.target.reset();};
 };
+demo.onclick=async()=>{const k=ak.value;const res=await fetch('/api/demo'+(k?'?key='+encodeURIComponent(k):''),{method:'POST'});
+ if(res.status===401){err.textContent='Wrong or missing admin key.';return;}
+ const d=await res.json();out.innerHTML=`<div class="glass"><b>Demo ready.</b> Open these two side by side (two tabs or two phones):<br><br>
+ <a href="${d.conductor}" target="_blank">1. Conductor screen</a><br><a href="${d.passenger}" target="_blank">2. Passenger screen ("You")</a><br><a href="${d.report}" target="_blank">3. Pilot report</a><br><br>
+ <span class="mut">Press Boarding, Departed, Break stop on the conductor screen, then "Demo: simulate passengers returning".</span></div>`;};
 </script>
