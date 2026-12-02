@@ -10,8 +10,8 @@ test('end to end: trip, passengers, conductor events, headcount', async () => {
 
   const [, trip] = await post('/api/trips', { origin: 'Douala', destination: 'Yaoundé', scheduledAt: '18:00' });
   const k = `?key=${trip.conductorKey}`;
-  const [, pa] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Ada', phone: '650000001', hasLuggage: true });
-  await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Bo', phone: '650000002', hasLuggage: false });
+  const [, pa] = await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'Ada', phone: '650000001', hasLuggage: true });
+  await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'Bo', phone: '650000002', hasLuggage: false });
 
   assert.equal((await post(`/api/trips/${trip.id}/events`, { id: '1', to: 'BOARDING' }))[0], 401);
   for (const [i, to] of ['BOARDING', 'DEPARTED', 'ON_BREAK'].entries()) {
@@ -50,8 +50,8 @@ test('conductor live stream, headcount and hurry-up nudge', async () => {
   const post = (p, b) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => [r.status, await r.json()]);
   const [, trip] = await post('/api/trips', { origin: 'A', destination: 'B' });
   const k = `?key=${trip.conductorKey}`;
-  const [, p1] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'One', phone: '1', hasLuggage: false });
-  await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Two', phone: '2', hasLuggage: false });
+  const [, p1] = await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'One', phone: '1', hasLuggage: false });
+  await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'Two', phone: '2', hasLuggage: false });
   assert.equal((await post(`/api/trips/${trip.id}/nudge${k}`, { id: 'x' }))[0], 409); // not on break
   for (const [i, to] of ['BOARDING', 'DEPARTED', 'ON_BREAK'].entries()) await post(`/api/trips/${trip.id}/events${k}`, { id: `e${i}`, to, mins: 15 });
 
@@ -94,8 +94,8 @@ test('web push: subscribe, deliver to subscribed passenger only, prune dead subs
   const [st, trip] = await post('/api/trips?key=secret', { origin: 'A', destination: 'B' });
   assert.equal(st, 201);
   const k = `?key=${trip.conductorKey}`;
-  const [, a] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Ada', phone: '1', hasLuggage: false });
-  await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Bo', phone: '2', hasLuggage: false });
+  const [, a] = await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'Ada', phone: '1', hasLuggage: false });
+  await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'Bo', phone: '2', hasLuggage: false });
   const tok = a.link.split('/')[2];
 
   assert.match((await (await fetch(`${base}/api/push/key`)).json()).publicKey, /^[\w-]{80,}$/);
@@ -126,7 +126,7 @@ test('passenger view includes the trip history for the log', async () => {
   const post = (p, b) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => [r.status, await r.json()]);
   const [, trip] = await post('/api/trips', { origin: 'A', destination: 'B' });
   const k = `?key=${trip.conductorKey}`;
-  const [, p] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Ada', phone: '650000001', hasLuggage: false });
+  const [, p] = await post(`/api/trips/${trip.id}/passengers?key=${trip.deskKey}`, { name: 'Ada', phone: '650000001', hasLuggage: false });
   await post(`/api/trips/${trip.id}/events${k}`, { id: 'e1', to: 'BOARDING', mins: 30 });
   const v = await (await fetch(`${base}/api/p/${p.link.split('/')[2]}`)).json();
   assert.deepEqual(v.history.map((h) => [h.type, h.mins]), [['BOARDING', 30]]);

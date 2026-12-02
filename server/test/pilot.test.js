@@ -83,7 +83,7 @@ test('API: demo trip, bulk paste, simulate returning, report', async () => {
   const [, trip] = await post('/api/trips', { origin: 'A', destination: 'B' });
   const tq = `?key=${trip.conductorKey}`;
   assert.equal((await post(`/api/trips/${trip.id}/simulate${tq}`))[0], 403);
-  const [sb, bulk] = await post(`/api/trips/${trip.id}/bulk${tq}`, { text: 'Ada, 650000001, yes\nBo, 12, no\nCy, 650000003, no' });
+  const [sb, bulk] = await post(`/api/trips/${trip.id}/bulk?key=${trip.deskKey}`, { text: 'Ada, 650000001, yes\nBo, 12, no\nCy, 650000003, no' });
   assert.equal(sb, 200);
   assert.equal(bulk.added, 2);
   assert.equal(bulk.results[1].error, 'phone looks too short');
@@ -93,5 +93,81 @@ test('API: demo trip, bulk paste, simulate returning, report', async () => {
   const rep = await (await fetch(`${base}/api/trips/${id}/report${q}`)).json();
   assert.equal(rep.conductor.buttonPresses, 3);
   assert.equal((await fetch(`${base}/r/${id}`)).status, 200);
+  server.close();
+});
+
+test('desk roles: registration and check-in need the desk key; the driver key cannot register', async () => {
+  const { server } = createApp({ log: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (p, b) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => [r.status, await r.json()]);
+  const [, trip] = await post('/api/trips', { origin: 'A', destination: 'B', capacity: 3 });
+  assert.equal(trip.capacity, 3);
+  const dk = `?key=${trip.deskKey}`, ck = `?key=${trip.conductorKey}`;
+
+  assert.equal((await post(`/api/trips/${trip.id}/passengers${ck}`, { name: 'X', phone: '650000009' }))[0], 401);
+  assert.equal((await post(`/api/trips/${trip.id}/passengers`, { name: 'X', phone: '650000009' }))[0], 401);
+  assert.equal((await fetch(`${base}/api/trips/${trip.id}/desk${ck}`)).status, 401);
+
+  const codes = [];
+  for (const n of ['Ada', 'Bo', 'Cy']) {
+    const [s, r] = await post(`/api/trips/${trip.id}/passengers${dk}`, { name: n, phone: '65000000' + codes.length });
+    assert.equal(s, 201);
+    assert.match(r.code, /^\d{4}$/);
+    codes.push(r.code);
+  }
+  assert.equal(new Set(codes).size, 3);
+  const [sf, full] = await post(`/api/trips/${trip.id}/passengers${dk}`, { name: 'Dee', phone: '650000010' });
+  assert.equal(sf, 409);
+  assert.match(full.error, /bus is full/);
+  const [, bulk] = await post(`/api/trips/${trip.id}/bulk${dk}`, { text: 'Eve, 650000011, no' });
+  assert.equal(bulk.added, 0);
+  assert.equal(bulk.results[0].error, 'bus is full');
+
+  // door check-in
+  assert.equal((await post(`/api/trips/${trip.id}/checkin${ck}`, { code: codes[0] }))[0], 401);
+  assert.equal((await post(`/api/trips/${trip.id}/checkin${dk}`, { code: '0000' }))[0], 404);   // stranger
+  const [s1, c1] = await post(`/api/trips/${trip.id}/checkin${dk}`, { code: codes[0] });
+  assert.deepEqual([s1, c1.name, c1.already, c1.seats.boarded], [200, 'Ada', false, 1]);
+  const [, c2] = await post(`/api/trips/${trip.id}/checkin${dk}`, { code: codes[0] });
+  assert.equal(c2.already, true);
+  assert.equal(c2.seats.boarded, 1);                                                            // no double count
+
+  // driver sees counters and who is not at the bus, but never the boarding codes
+  const cv = await (await fetch(`${base}/api/trips/${trip.id}${ck}`)).json();
+  assert.deepEqual(cv.seats, { capacity: 3, registered: 3, left: 0, boarded: 1, notBoarded: 2 });
+  assert.deepEqual(cv.notBoarded.map((p) => p.name).sort(), ['Bo', 'Cy']);
+  assert.ok(!JSON.stringify(cv).includes(codes[0]));
+
+  // undo check-in; passenger sees their own pass
+  const desk = await (await fetch(`${base}/api/trips/${trip.id}/desk${dk}`)).json();
+  const ada = desk.passengers.find((p) => p.name === 'Ada');
+  await post(`/api/trips/${trip.id}/undo-checkin${dk}`, { passengerId: ada.id });
+  const pv = await (await fetch(`${base}/api${ada.link}`)).json();
+  assert.deepEqual([pv.code, pv.boarded], [codes[0], false]);
+  server.close();
+});
+
+test('QR endpoint returns an SVG and rejects empty or huge input', async () => {
+  const { server } = createApp({ log: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const ok = await fetch(`${base}/api/qr?data=1234`);
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('content-type'), /image\/svg\+xml/);
+  assert.match(await ok.text(), /^<svg/);
+  assert.equal((await fetch(`${base}/api/qr`)).status, 400);
+  assert.equal((await fetch(`${base}/api/qr?data=${'x'.repeat(301)}`)).status, 400);
+  server.close();
+});
+
+test('demo trip: has a desk link, small capacity, and "You" is the only one not yet checked in', async () => {
+  const { server } = createApp({ log: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const demo = await (await fetch(`${base}/api/demo`, { method: 'POST' })).json();
+  const desk = await (await fetch(`${base}/api/trips/${demo.id}/desk?key=${demo.desk.split('key=')[1]}`)).json();
+  assert.equal(desk.seats.capacity, 14);
+  assert.deepEqual(desk.passengers.filter((p) => !p.boarded).map((p) => p.name), ['You (demo)']);
   server.close();
 });

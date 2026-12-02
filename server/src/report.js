@@ -59,6 +59,7 @@ export function buildReport(trip, { tzOffsetMin = 60 } = {}) {
     });
   });
 
+  out.seats = { capacity: trip.capacity || null, registered: trip.passengers.length, boardedAtDoor: trip.passengers.filter((p) => p.boarded).length };
   const alertsOn = trip.passengers.filter((p) => p.push?.length).length;
   out.alerts = {
     passengers: trip.passengers.length, passengersWithAlertsOn: alertsOn,

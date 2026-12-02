@@ -7,7 +7,8 @@ import { createNotifier } from './notify.js';
 import { createPushSender, loadVapid } from './push.js';
 import { parseRoster } from './roster.js';
 import { buildReport } from './report.js';
-import { applyEvent, applyNudge, headcount, missing, setAboard, render, MESSAGES, TRANSITIONS } from './trip.js';
+import QRCode from 'qrcode';
+import { applyEvent, applyNudge, checkIn, undoCheckIn, headcount, missing, seats, setAboard, render, MESSAGES, TRANSITIONS } from './trip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.join(here, '..', 'web');
@@ -43,13 +44,14 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
   const conductorView = (trip) => ({
     id: trip.id, route: trip.route, origin: trip.origin, destination: trip.destination,
     scheduledAt: trip.scheduledAt, state: trip.state, stateAt: trip.stateAt,
-    demo: !!trip.demo, next: TRANSITIONS[trip.state], passengers: trip.passengers.map(({ token, push, ...p }) => ({ ...p, alertsOn: !!push?.length })),
+    demo: !!trip.demo, seats: seats(trip), next: TRANSITIONS[trip.state],
+    notBoarded: trip.passengers.filter((p) => !p.boarded).map((p) => ({ id: p.id, name: p.name })), passengers: trip.passengers.map(({ token, push, code, ...p }) => ({ ...p, alertsOn: !!push?.length })),
     missing: missing(trip).map((p) => ({ id: p.id, name: p.name, phone: p.phone })),
     headcount: headcount(trip), nudges: trip.nudges || [],
     events: trip.events,
   });
   const passengerView = (trip, p) => ({
-    name: p.name, hasLuggage: p.hasLuggage, aboard: p.aboard, route: trip.route,
+    name: p.name, hasLuggage: p.hasLuggage, aboard: p.aboard, code: p.code, boarded: p.boarded, route: trip.route,
     scheduledAt: trip.scheduledAt, state: trip.state, stateAt: trip.stateAt, mins: trip.stateMins,
     message: MESSAGES[trip.state] ? render(trip.state, trip, trip.stateMins) : null,
     // honest "estimated" fallback: tell the passenger how stale the last real update is
@@ -61,6 +63,13 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
       ? trip.nudges[trip.nudges.length - 1].at : null,
   });
 
+  // The desk sees everything about registration, including each passenger's personal link.
+  const deskView = (trip) => ({
+    id: trip.id, route: trip.route, scheduledAt: trip.scheduledAt, state: trip.state, seats: seats(trip),
+    passengers: trip.passengers.map((p) => ({ id: p.id, name: p.name, phone: p.phone, hasLuggage: p.hasLuggage, code: p.code,
+      boarded: p.boarded, alertsOn: !!p.push?.length, link: `/p/${p.token}` })),
+  });
+
   const handler = async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x');
@@ -70,6 +79,7 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
       if (req.method === 'GET' && parts[0] === 'c' && parts[1]) return page(res, 'conductor.html');
       if (req.method === 'GET' && parts[0] === 'p' && parts[1]) return page(res, 'passenger.html');
       if (req.method === 'GET' && parts[0] === 'r' && parts[1]) return page(res, 'report.html');
+      if (req.method === 'GET' && parts[0] === 'd' && parts[1]) return page(res, 'desk.html');
       if (req.method === 'GET' && url.pathname === '/') return page(res, 'index.html');
       const STATIC = { '/static/waka.css': 'text/css', '/static/waka.js': 'text/javascript', '/static/icon.svg': 'image/svg+xml' };
       if (req.method === 'GET' && STATIC[url.pathname]) {
@@ -87,16 +97,25 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
       }
       if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { publicKey: vapid.publicKey });
 
+      if (req.method === 'GET' && url.pathname === '/api/qr') {
+        const data = url.searchParams.get('data') || '';
+        if (!data || data.length > 300) return json(res, 400, { error: 'data required (max 300 chars)' });
+        res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' });
+        return res.end(await QRCode.toString(data, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }));
+      }
+
       if (parts[0] !== 'api') return json(res, 404, { error: 'not found' });
 
       // POST /api/demo: a fake trip with fake passengers to try the whole idea alone
       if (req.method === 'POST' && parts[1] === 'demo' && parts.length === 2) {
         if (adminKey && key !== adminKey) return json(res, 401, { error: 'admin key required' });
-        const trip = store.createTrip({ route: 'Douala - Yaounde (demo)', origin: 'Douala', destination: 'Yaounde', scheduledAt: '18:00' });
+        const trip = store.createTrip({ route: 'Douala - Yaounde (demo)', origin: 'Douala', destination: 'Yaounde', scheduledAt: '18:00', capacity: 14 });
         trip.demo = true;
         const names = ['You (demo)', 'Ngono Marie', 'Tchamba Paul', 'Fotso Alain', 'Mbarga Josiane', 'Nkeng Brice', 'Atangana Rose', 'Kamga Yves', 'Biya Claire', 'Essomba Luc', 'Ndi Sandrine', 'Abena Joel'];
         names.forEach((n, i) => store.addPassenger(trip, { name: n, phone: `65000000${String(i).padStart(2, '0')}`, hasLuggage: i % 3 === 0 }));
-        return json(res, 201, { id: trip.id, conductor: `/c/${trip.id}?key=${trip.conductorKey}`, passenger: `/p/${trip.passengers[0].token}`, report: `/r/${trip.id}?key=${trip.conductorKey}` });
+        // everyone except "You" is already checked in at the door, so you can try the check-in yourself
+        trip.passengers.slice(1).forEach((p) => { p.boarded = true; p.boardedAt = new Date().toISOString(); });
+        return json(res, 201, { id: trip.id, desk: `/d/${trip.id}?key=${trip.deskKey}`, conductor: `/c/${trip.id}?key=${trip.conductorKey}`, passenger: `/p/${trip.passengers[0].token}`, report: `/r/${trip.id}?key=${trip.conductorKey}` });
       }
 
       // POST /api/trips  (agency/admin)
@@ -105,20 +124,68 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
         const b = await readBody(req);
         if (!b.origin || !b.destination) return json(res, 400, { error: 'origin and destination required' });
         const trip = store.createTrip({ route: `${b.origin} - ${b.destination}`, ...b });
-        return json(res, 201, { id: trip.id, conductorKey: trip.conductorKey });
+        return json(res, 201, { id: trip.id, conductorKey: trip.conductorKey, deskKey: trip.deskKey, capacity: trip.capacity });
       }
 
       if (parts[1] === 'trips' && parts[2]) {
         const trip = store.getTrip(parts[2]);
         if (!trip) return json(res, 404, { error: 'trip not found' });
 
-        // POST /api/trips/:id/passengers  (registration at booking)
-        if (req.method === 'POST' && parts[3] === 'passengers') {
-          if (adminKey && key !== adminKey && key !== trip.conductorKey) return json(res, 401, { error: 'key required' });
-          const b = await readBody(req);
-          if (!b.name || !b.phone) return json(res, 400, { error: 'name and phone required' });
-          const p = store.addPassenger(trip, b);
-          return json(res, 201, { id: p.id, link: `/p/${p.token}` });
+        // ---- Station desk: registration + door check-in (desk key, or the admin key) ----
+        const isDesk = key === trip.deskKey || (adminKey && key === adminKey);
+        if (parts[3] === 'passengers' || parts[3] === 'bulk' || parts[3] === 'checkin' || parts[3] === 'desk' || parts[3] === 'undo-checkin') {
+          if (!isDesk) return json(res, 401, { error: 'desk key required' });
+
+          if (req.method === 'GET' && parts[3] === 'desk') return json(res, 200, deskView(trip));
+
+          if (req.method === 'POST' && parts[3] === 'passengers') {
+            const b = await readBody(req);
+            if (!b.name || !b.phone) return json(res, 400, { error: 'name and phone required' });
+            const p = store.addPassenger(trip, b);
+            if (!p) return json(res, 409, { error: `bus is full (${trip.capacity}/${trip.capacity} seats)` });
+            ping(trip.id);
+            return json(res, 201, { id: p.id, link: `/p/${p.token}`, code: p.code, seats: seats(trip) });
+          }
+
+          // paste a whole bus at once: "name, phone, bags" per line; stops at capacity
+          if (req.method === 'POST' && parts[3] === 'bulk') {
+            const b = await readBody(req);
+            const rows = parseRoster(b.text);
+            if (rows.length > 200) return json(res, 400, { error: 'max 200 passengers at a time' });
+            const results = rows.map((r) => {
+              if (r.error) return { line: r.line, error: r.error, raw: r.raw };
+              const p = store.addPassenger(trip, r);
+              if (!p) return { line: r.line, error: 'bus is full', raw: r.raw };
+              return { line: r.line, id: p.id, name: r.name, hasLuggage: r.hasLuggage, link: `/p/${p.token}`, code: p.code };
+            });
+            ping(trip.id);
+            return json(res, 200, { added: results.filter((x) => x.link).length, seats: seats(trip), results });
+          }
+
+          if (req.method === 'POST' && parts[3] === 'checkin') {
+            const b = await readBody(req);
+            const r = checkIn(trip, b.code);
+            if (!r.ok) return json(res, 404, { error: r.error });
+            store.save(); ping(trip.id);
+            return json(res, 200, { already: r.already, name: r.passenger.name, hasLuggage: r.passenger.hasLuggage, seats: seats(trip) });
+          }
+
+          if (req.method === 'POST' && parts[3] === 'undo-checkin') {
+            const b = await readBody(req);
+            try { undoCheckIn(trip, b.passengerId); } catch (e) { return json(res, 404, { error: e.message }); }
+            store.save(); ping(trip.id);
+            return json(res, 200, deskView(trip));
+          }
+        }
+
+        if (req.method === 'GET' && parts[3] === 'stream') {
+          if (!isDesk && key !== trip.conductorKey) return json(res, 401, { error: 'key required' });
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+          res.write('retry: 3000\n\n');
+          if (!watchers.has(trip.id)) watchers.set(trip.id, new Set());
+          watchers.get(trip.id).add(res);
+          req.on('close', () => watchers.get(trip.id)?.delete(res));
+          return;
         }
 
         // Everything below is conductor-only.
@@ -127,19 +194,6 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
         if (req.method === 'GET' && parts.length === 3) return json(res, 200, conductorView(trip));
 
         if (req.method === 'GET' && parts[3] === 'report') return json(res, 200, buildReport(trip, { tzOffsetMin }));
-
-        // paste a whole bus at once: "name, phone, bags" per line
-        if (req.method === 'POST' && parts[3] === 'bulk') {
-          const b = await readBody(req);
-          const rows = parseRoster(b.text);
-          if (rows.length > 200) return json(res, 400, { error: 'max 200 passengers at a time' });
-          const results = rows.map((r) => {
-            if (r.error) return { line: r.line, error: r.error, raw: r.raw };
-            const p = store.addPassenger(trip, r);
-            return { line: r.line, id: p.id, name: r.name, hasLuggage: r.hasLuggage, link: `/p/${p.token}` };
-          });
-          return json(res, 200, { added: results.filter((x) => x.link).length, results });
-        }
 
         // demo only: passengers (except "You") drift back from the break at random moments
         if (req.method === 'POST' && parts[3] === 'simulate') {
@@ -167,15 +221,6 @@ export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey 
           try { r = applyNudge(trip, b); } catch (e) { return json(res, 409, { error: e.message }); }
           if (!r.duplicate) { store.save(); notifier.send(r.notices); ping(trip.id); }
           return json(res, 200, { duplicate: r.duplicate, sentTo: r.count ?? 0, trip: conductorView(trip) });
-        }
-
-        if (req.method === 'GET' && parts[3] === 'stream') {
-          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
-          res.write('retry: 3000\n\n');
-          if (!watchers.has(trip.id)) watchers.set(trip.id, new Set());
-          watchers.get(trip.id).add(res);
-          req.on('close', () => watchers.get(trip.id)?.delete(res));
-          return;
         }
 
         if (req.method === 'POST' && parts[3] === 'aboard') {

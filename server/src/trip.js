@@ -112,3 +112,27 @@ export function applyNudge(trip, { id }, now = new Date()) {
   const notices = out.map((p) => ({ tripId: trip.id, passengerId: p.id, phone: p.phone, state: trip.state, kind: 'nudge', text, at }));
   return { duplicate: false, notices, count: out.length };
 }
+
+// Door check-in: the boarding pass code proves a passenger is registered (and paid).
+export function checkIn(trip, code, now = new Date()) {
+  const p = trip.passengers.find((x) => x.code === String(code || '').trim());
+  if (!p) return { ok: false, error: 'unknown code: not registered on this trip' };
+  const already = p.boarded;
+  if (!already) { p.boarded = true; p.boardedAt = now.toISOString(); }
+  return { ok: true, already, passenger: p };
+}
+
+export function undoCheckIn(trip, passengerId) {
+  const p = trip.passengers.find((x) => x.id === passengerId);
+  if (!p) throw new Error('passenger not found');
+  p.boarded = false; p.boardedAt = null;
+  return p;
+}
+
+// Seats: registered vs capacity, boarded vs registered.
+export function seats(trip) {
+  const registered = trip.passengers.length;
+  const capacity = trip.capacity || 56;
+  const boarded = trip.passengers.filter((p) => p.boarded).length;
+  return { capacity, registered, left: capacity - registered, boarded, notBoarded: registered - boarded };
+}
