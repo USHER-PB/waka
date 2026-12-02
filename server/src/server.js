@@ -57,6 +57,10 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
       if (req.method === 'GET' && parts[0] === 'c' && parts[1]) return page(res, 'conductor.html');
       if (req.method === 'GET' && parts[0] === 'p' && parts[1]) return page(res, 'passenger.html');
       if (req.method === 'GET' && url.pathname === '/') return page(res, 'index.html');
+      if (req.method === 'GET' && url.pathname === '/static/waka.css') {
+        res.writeHead(200, { 'content-type': 'text/css', 'cache-control': 'public, max-age=3600' });
+        return res.end(fs.readFileSync(path.join(webDir, 'waka.css')));
+      }
 
       if (parts[0] !== 'api') return json(res, 404, { error: 'not found' });
 

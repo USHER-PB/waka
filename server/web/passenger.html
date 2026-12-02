@@ -1,22 +1,26 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waka</title>
-<style>body{font-family:system-ui;margin:0;padding:1rem;max-width:32rem;margin:auto}
-#msg{font-size:1.5rem;font-weight:700;padding:1rem;border-radius:.6rem;background:#e8f7ee}
-#msg.urgent{background:#ffe3e0}.small{color:#555;font-size:.9rem}button{width:100%;font-size:1.2rem;padding:1rem}</style>
-<h2>Your trip</h2><div id="route"></div><div id="msg">Loading...</div><div class="small" id="age"></div><div id="act"></div>
+<title>Waka</title><link rel="stylesheet" href="/static/waka.css">
+<h2 id="route">Your trip</h2><div class="mut" id="tix"></div>
+<div class="stage"><div class="track" id="track"></div><div class="bus" id="bus">🚌</div></div>
+<div class="stage"><div class="card hot" id="card"><h1 id="msg" style="font-size:1.4rem">Loading...</h1></div></div>
+<div class="mut" id="age"></div><div id="act"></div>
 <script>
 const tok=location.pathname.split('/')[2];let v;
-async function load(){try{v=await(await fetch(`/api/p/${tok}`)).json();draw();}catch{age.textContent='No signal: showing last known update.'}}
+const ORDER=['BOOKED','LOADING_BAGS','BOARDING','DEPARTED','ON_BREAK','ROLLING','ARRIVED'];
+const SHORT={BOOKED:'Booked',LOADING_BAGS:'Bags',BOARDING:'Board',DEPARTED:'Gone',ON_BREAK:'Break',ROLLING:'Leave',ARRIVED:'Done'};
+async function load(){try{v=await(await fetch(`/api/p/${tok}`)).json();draw();}catch{age.textContent='No signal: showing the last known update.'}}
 function draw(){
- route.textContent=`${v.route}, ticket time ${v.scheduledAt||'?'} (not reliable, wait for alerts)`;
- msg.textContent=v.message||'No update yet. Do not leave home early: we will message you when to come.';
- msg.className=v.state==='ROLLING'?'urgent':'';
+ const i=ORDER.indexOf(v.state);
+ route.textContent=v.route; tix.textContent=`Ticket time ${v.scheduledAt||'?'} (not reliable: wait for our alert)`;
+ track.innerHTML=ORDER.map((s,k)=>`<div class="tile ${k<i?'done':k===i?'now':''}">${SHORT[s]}</div>`).join('');
+ bus.style.marginLeft=`calc(${i/(ORDER.length-1)} * (100% - 2rem))`;
+ msg.textContent=v.message||'No update yet. Stay home: we will tell you when to come.';
+ card.className='card hot'+(v.state==='ROLLING'?' urgent':'');
  const m=Math.round((Date.now()-new Date(v.lastRealUpdateAt))/60000);
- age.textContent=`Last update ${m} min ago (estimate, not live if you are offline).`;
- act.innerHTML=v.onBreakOrRolling?(v.aboard?'<p>✅ You are counted on board.</p>':'<button id="b">I am back on the bus</button>'):'';
- if(document.getElementById('b'))b.onclick=async()=>{v=await(await fetch(`/api/p/${tok}/aboard`,{method:'POST'})).json();draw();};
+ age.textContent=`Last update ${m} min ago.`;
+ act.innerHTML=v.onBreakOrRolling?(v.aboard?'<div class="card">✅ You are counted on board.</div>':'<button class="btn" id="b">I am back on the bus</button>'):'';
+ const b=document.getElementById('b');if(b)b.onclick=async()=>{v=await(await fetch(`/api/p/${tok}/aboard`,{method:'POST'})).json();draw();};
  if(v.state==='ROLLING'&&navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
 }
-load();setInterval(load,15000);
-new EventSource(`/api/p/${tok}/stream`).onmessage=load;
+load();setInterval(load,15000);new EventSource(`/api/p/${tok}/stream`).onmessage=load;
 </script>
