@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { createNotifier } from './notify.js';
-import { applyEvent, missing, setAboard, render, MESSAGES, TRANSITIONS } from './trip.js';
+import { applyEvent, applyNudge, headcount, missing, setAboard, render, MESSAGES, TRANSITIONS } from './trip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.join(here, '..', 'web');
@@ -13,9 +13,11 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
   const store = new Store(dataFile);
   const notifier = createNotifier({ outboxFile, log });
   const streams = new Map(); // passengerId -> Set(res)
+  const watchers = new Map(); // tripId -> Set(res) (conductor screens, live)
+  const ping = (tripId) => { for (const r of watchers.get(tripId) || []) r.write('data: {}\n\n'); };
 
   notifier.addSender((n) => {
-    for (const res of streams.get(n.passengerId) || []) res.write(`data: ${JSON.stringify({ state: n.state })}\n\n`);
+    for (const res of streams.get(n.passengerId) || []) res.write(`data: ${JSON.stringify({ state: n.state, kind: n.kind || 'state' })}\n\n`);
   });
 
   const json = (res, code, body) => {
@@ -37,6 +39,7 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
     scheduledAt: trip.scheduledAt, state: trip.state, stateAt: trip.stateAt,
     next: TRANSITIONS[trip.state], passengers: trip.passengers.map(({ token, ...p }) => p),
     missing: missing(trip).map((p) => ({ id: p.id, name: p.name, phone: p.phone })),
+    headcount: headcount(trip), nudges: trip.nudges || [],
     events: trip.events,
   });
   const passengerView = (trip, p) => ({
@@ -46,6 +49,9 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
     // honest "estimated" fallback: tell the passenger how stale the last real update is
     lastRealUpdateAt: trip.stateAt,
     onBreakOrRolling: trip.state === 'ON_BREAK' || trip.state === 'ROLLING',
+    // set only while this passenger is still outside and was nudged this break
+    nudgedAt: (!p.aboard && (trip.state === 'ON_BREAK' || trip.state === 'ROLLING') && (trip.nudges || []).length)
+      ? trip.nudges[trip.nudges.length - 1].at : null,
   });
 
   const handler = async (req, res) => {
@@ -96,14 +102,31 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
           const b = await readBody(req);
           let r;
           try { r = applyEvent(trip, b); } catch (e) { return json(res, 409, { error: e.message }); }
-          if (!r.duplicate) { store.save(); notifier.send(r.notices); }
+          if (!r.duplicate) { store.save(); notifier.send(r.notices); ping(trip.id); }
           return json(res, 200, { duplicate: !!r.duplicate, trip: conductorView(trip) });
+        }
+
+        if (req.method === 'POST' && parts[3] === 'nudge') {
+          const b = await readBody(req);
+          let r;
+          try { r = applyNudge(trip, b); } catch (e) { return json(res, 409, { error: e.message }); }
+          if (!r.duplicate) { store.save(); notifier.send(r.notices); ping(trip.id); }
+          return json(res, 200, { duplicate: r.duplicate, sentTo: r.count ?? 0, trip: conductorView(trip) });
+        }
+
+        if (req.method === 'GET' && parts[3] === 'stream') {
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+          res.write('retry: 3000\n\n');
+          if (!watchers.has(trip.id)) watchers.set(trip.id, new Set());
+          watchers.get(trip.id).add(res);
+          req.on('close', () => watchers.get(trip.id)?.delete(res));
+          return;
         }
 
         if (req.method === 'POST' && parts[3] === 'aboard') {
           const b = await readBody(req);
-          try { setAboard(trip, b.passengerId, b.aboard !== false); } catch (e) { return json(res, 404, { error: e.message }); }
-          store.save();
+          try { setAboard(trip, b.passengerId, b.aboard !== false, 'conductor'); } catch (e) { return json(res, 404, { error: e.message }); }
+          store.save(); ping(trip.id);
           return json(res, 200, conductorView(trip));
         }
       }
@@ -122,8 +145,8 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
         }
         if (req.method === 'GET' && parts.length === 3) return json(res, 200, passengerView(trip, passenger));
         if (req.method === 'POST' && parts[3] === 'aboard') {
-          setAboard(trip, passenger.id, true);
-          store.save();
+          setAboard(trip, passenger.id, true, 'self');
+          store.save(); ping(trip.id);
           return json(res, 200, passengerView(trip, passenger));
         }
       }

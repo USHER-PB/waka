@@ -11,7 +11,7 @@ body[data-state=ARRIVED]{--accent:#22d36b;--accent2:#12b5a5}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;color:var(--ink);font:16px/1.4 system-ui,-apple-system,sans-serif;min-height:100vh;
- padding:1rem 1rem 8rem;max-width:30rem;margin:auto;position:relative;overflow-x:hidden}
+ padding:1rem 1rem 12rem;max-width:30rem;margin:auto;position:relative;overflow-x:hidden}
 /* ambient scene: two glowing orbs behind everything, drifting + parallax */
 body::before,body::after{content:"";position:fixed;z-index:-1;border-radius:50%;filter:blur(60px);opacity:.55;
  transition:background 1s;will-change:transform}
@@ -44,6 +44,10 @@ h1,h2,h3{margin:.3rem 0;letter-spacing:-.02em}.mut{color:var(--mut);font-size:.9
 .bento .tile{background:var(--glass);border:1px solid var(--edge);border-radius:1.1rem;padding:.7rem;text-align:center;
  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .bento .tile b{display:block;font-size:1.6rem}.bento .tile.warnt b{color:var(--accent)}
+/* headcount meter */
+.meter{height:.7rem;border-radius:1rem;background:rgba(255,255,255,.12);margin-top:.7rem;overflow:hidden}
+.meter div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:1rem;transition:width .4s}
+.btn.warn{background:linear-gradient(135deg,#ffb020,#ff7a45)}
 /* actions: sticky glass bar at the bottom, thumb zone */
 .bar{position:fixed;left:0;right:0;bottom:0;padding:.8rem 1rem calc(.8rem + env(safe-area-inset-bottom));max-width:30rem;margin:auto;
  background:rgba(7,11,22,.55);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border-top:1px solid var(--edge)}
