@@ -4,14 +4,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.js';
 import { createNotifier } from './notify.js';
+import { createPushSender, loadVapid } from './push.js';
 import { applyEvent, applyNudge, headcount, missing, setAboard, render, MESSAGES, TRANSITIONS } from './trip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.join(here, '..', 'web');
 
-export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_ADMIN_KEY, log = console.log } = {}) {
+export function createApp({ dataFile, outboxFile, vapidFile, pushSend, adminKey = process.env.WAKA_ADMIN_KEY, log = console.log } = {}) {
   const store = new Store(dataFile);
   const notifier = createNotifier({ outboxFile, log });
+  const vapid = loadVapid(vapidFile);
   const streams = new Map(); // passengerId -> Set(res)
   const watchers = new Map(); // tripId -> Set(res) (conductor screens, live)
   const ping = (tripId) => { for (const r of watchers.get(tripId) || []) r.write('data: {}\n\n'); };
@@ -19,6 +21,8 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
   notifier.addSender((n) => {
     for (const res of streams.get(n.passengerId) || []) res.write(`data: ${JSON.stringify({ state: n.state, kind: n.kind || 'state' })}\n\n`);
   });
+
+  notifier.addSender(createPushSender({ store, vapid, send: pushSend, log }));
 
   const json = (res, code, body) => {
     res.writeHead(code, { 'content-type': 'application/json' });
@@ -37,7 +41,7 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
   const conductorView = (trip) => ({
     id: trip.id, route: trip.route, origin: trip.origin, destination: trip.destination,
     scheduledAt: trip.scheduledAt, state: trip.state, stateAt: trip.stateAt,
-    next: TRANSITIONS[trip.state], passengers: trip.passengers.map(({ token, ...p }) => p),
+    next: TRANSITIONS[trip.state], passengers: trip.passengers.map(({ token, push, ...p }) => ({ ...p, alertsOn: !!push?.length })),
     missing: missing(trip).map((p) => ({ id: p.id, name: p.name, phone: p.phone })),
     headcount: headcount(trip), nudges: trip.nudges || [],
     events: trip.events,
@@ -63,11 +67,21 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
       if (req.method === 'GET' && parts[0] === 'c' && parts[1]) return page(res, 'conductor.html');
       if (req.method === 'GET' && parts[0] === 'p' && parts[1]) return page(res, 'passenger.html');
       if (req.method === 'GET' && url.pathname === '/') return page(res, 'index.html');
-      const STATIC = { '/static/waka.css': 'text/css', '/static/waka.js': 'text/javascript' };
+      const STATIC = { '/static/waka.css': 'text/css', '/static/waka.js': 'text/javascript', '/static/icon.svg': 'image/svg+xml' };
       if (req.method === 'GET' && STATIC[url.pathname]) {
         res.writeHead(200, { 'content-type': STATIC[url.pathname], 'cache-control': 'public, max-age=3600' });
         return res.end(fs.readFileSync(path.join(webDir, path.basename(url.pathname))));
       }
+
+      if (req.method === 'GET' && url.pathname === '/sw.js') {
+        res.writeHead(200, { 'content-type': 'text/javascript', 'service-worker-allowed': '/', 'cache-control': 'no-cache' });
+        return res.end(fs.readFileSync(path.join(webDir, 'sw.js')));
+      }
+      if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
+        res.writeHead(200, { 'content-type': 'application/manifest+json' });
+        return res.end(fs.readFileSync(path.join(webDir, 'manifest.webmanifest')));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { publicKey: vapid.publicKey });
 
       if (parts[0] !== 'api') return json(res, 404, { error: 'not found' });
 
@@ -143,6 +157,13 @@ export function createApp({ dataFile, outboxFile, adminKey = process.env.WAKA_AD
           req.on('close', () => streams.get(passenger.id)?.delete(res));
           return;
         }
+        if (req.method === 'POST' && parts[3] === 'push') {
+          const sub = await readBody(req);
+          if (!sub.endpoint || !sub.keys) return json(res, 400, { error: 'invalid subscription' });
+          passenger.push = (passenger.push || []).filter((x) => x.endpoint !== sub.endpoint).concat(sub).slice(-3);
+          store.save();
+          return json(res, 200, { ok: true });
+        }
         if (req.method === 'GET' && parts.length === 3) return json(res, 200, passengerView(trip, passenger));
         if (req.method === 'POST' && parts[3] === 'aboard') {
           setAboard(trip, passenger.id, true, 'self');
@@ -163,6 +184,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT || 3000);
   const { server } = createApp({
     dataFile: path.join(here, '..', 'data', 'waka.json'),
+    vapidFile: path.join(here, '..', 'data', 'vapid.json'),
     outboxFile: path.join(here, '..', 'data', 'outbox.log'),
   });
   server.listen(port, () => console.log(`Waka prototype on http://localhost:${port}`));

@@ -29,7 +29,7 @@ export class Store {
   }
   getTrip(id) { return this.data.trips[id] || null; }
   addPassenger(trip, { name, phone, hasLuggage }) {
-    const p = { id: this.token(), token: this.token(), name, phone, hasLuggage: !!hasLuggage, aboard: false, aboardBy: null };
+    const p = { id: this.token(), token: this.token(), name, phone, hasLuggage: !!hasLuggage, aboard: false, aboardBy: null, push: [] };
     trip.passengers.push(p);
     this.save();
     return p;

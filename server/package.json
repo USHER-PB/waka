@@ -2,11 +2,16 @@
   "name": "waka-server",
   "version": "0.1.0",
   "private": true,
-  "description": "Waka prototype: trip state machine, conductor button, passenger alerts, break headcount. Zero dependencies.",
+  "description": "Waka prototype: trip state machine, conductor button, passenger alerts, break headcount.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
   }
 }

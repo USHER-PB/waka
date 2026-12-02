@@ -16,7 +16,32 @@
   }
   var ORDER = ['BOOKED', 'LOADING_BAGS', 'BOARDING', 'DEPARTED', 'ON_BREAK', 'ROLLING', 'ARRIVED'];
   var SHORT = { BOOKED: 'Booked', LOADING_BAGS: 'Bags', BOARDING: 'Board', DEPARTED: 'Gone', ON_BREAK: 'Break', ROLLING: 'Leave', ARRIVED: 'Done' };
+  function b64(k) { var p = '='.repeat((4 - k.length % 4) % 4), r = atob((k + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, function (c) { return c.charCodeAt(0); }); }
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   window.Waka = {
+    // 'unsupported' | 'need-install' (iPhone, not on home screen) | 'denied' | 'on' | 'off'
+    pushState: function () {
+      if (ios && !standalone) return 'need-install';
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
+      if (Notification.permission === 'denied') return 'denied';
+      return Notification.permission === 'granted' ? 'on' : 'off';
+    },
+    enablePush: async function (token) {
+      var reg = await navigator.serviceWorker.register('/sw.js');
+      if (await Notification.requestPermission() !== 'granted') return false;
+      var key = (await (await fetch('/api/push/key')).json()).publicKey;
+      var sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      var r = await fetch('/api/p/' + token + '/push', { method: 'POST', body: JSON.stringify(sub) });
+      return r.ok;
+    },
+    shareText: function (name, route, link) {
+      return 'Hello ' + name + ', follow your ' + route + ' trip live here. Open it and tap "Turn on alerts": ' + location.origin + link;
+    },
+    share: function (text) {
+      if (navigator.share) return navigator.share({ text: text }).catch(function () {});
+      return navigator.clipboard.writeText(text);
+    },
     setState: function (state) { document.body.setAttribute('data-state', state); },
     rail: function (state) {
       var i = ORDER.indexOf(state);

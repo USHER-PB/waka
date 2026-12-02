@@ -76,3 +76,45 @@ test('conductor live stream, headcount and hurry-up nudge', async () => {
   assert.ok(!lines.some((l) => l.includes('-> 1:') && l.includes('waiting for you')));
   server.close();
 });
+
+test('web push: subscribe, deliver to subscribed passenger only, prune dead subscriptions, admin key', async () => {
+  const sent = [];
+  let dead = false;
+  const pushSend = async (sub, payload) => {
+    if (dead) { const e = new Error('gone'); e.statusCode = 410; throw e; }
+    sent.push({ endpoint: sub.endpoint, payload: JSON.parse(payload) });
+  };
+  const { server, store } = createApp({ log: () => {}, pushSend, adminKey: 'secret' });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (p, b) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }).then(async (r) => [r.status, await r.json()]);
+
+  assert.equal((await post('/api/trips', { origin: 'A', destination: 'B' }))[0], 401);
+  assert.equal((await post('/api/trips?key=wrong', { origin: 'A', destination: 'B' }))[0], 401);
+  const [st, trip] = await post('/api/trips?key=secret', { origin: 'A', destination: 'B' });
+  assert.equal(st, 201);
+  const k = `?key=${trip.conductorKey}`;
+  const [, a] = await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Ada', phone: '1', hasLuggage: false });
+  await post(`/api/trips/${trip.id}/passengers${k}`, { name: 'Bo', phone: '2', hasLuggage: false });
+  const tok = a.link.split('/')[2];
+
+  assert.match((await (await fetch(`${base}/api/push/key`)).json()).publicKey, /^[\w-]{80,}$/);
+  assert.equal((await post(`/api/p/${tok}/push`, { nope: 1 }))[0], 400);
+  assert.equal((await post(`/api/p/${tok}/push`, { endpoint: 'https://push.example/ada', keys: { p256dh: 'x', auth: 'y' } }))[0], 200);
+  assert.equal((await (await fetch(`${base}/api/trips/${trip.id}${k}`)).json()).passengers.find((p) => p.name === 'Ada').alertsOn, true);
+  // the conductor view never exposes subscription secrets
+  assert.ok(!JSON.stringify(await (await fetch(`${base}/api/trips/${trip.id}${k}`)).json()).includes('push.example'));
+
+  await post(`/api/trips/${trip.id}/events${k}`, { id: 'e1', to: 'BOARDING', mins: 30 });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sent.length, 1);            // Bo is not subscribed: no push
+  assert.equal(sent[0].endpoint, 'https://push.example/ada');
+  assert.match(sent[0].payload.body, /Boarding now/);
+  assert.equal(sent[0].payload.url, `/p/${tok}`);
+
+  dead = true;                              // browser unsubscribed: server prunes it
+  await post(`/api/trips/${trip.id}/events${k}`, { id: 'e2', to: 'DEPARTED' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(store.findPassenger(tok).passenger.push.length, 0);
+  server.close();
+});
