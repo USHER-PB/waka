@@ -1,21 +1,18 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Waka</title>
-<style>body{font-family:system-ui;max-width:32rem;margin:2rem auto;padding:0 1rem}input,button{font-size:1rem;padding:.6rem;margin:.2rem 0;width:100%;box-sizing:border-box}</style>
-<h1>Waka</h1><p>Agency setup (pilot). Creates a trip, then add passengers.</p>
-<form id="f"><input name="origin" placeholder="From (e.g. Douala)" required>
-<input name="destination" placeholder="To (e.g. Yaoundé)" required>
-<input name="scheduledAt" placeholder="Ticket time (e.g. 18:00)"><button>Create trip</button></form>
+<title>Waka</title><link rel="stylesheet" href="/static/waka.css">
+<h1>Waka 🚌</h1><p class="mut">Agency setup (pilot): create a trip, then add passengers.</p>
+<form id="f" class="card"><input type="text" name="origin" placeholder="From (e.g. Douala)" required>
+<input type="text" name="destination" placeholder="To (e.g. Yaoundé)" required>
+<input type="text" name="scheduledAt" placeholder="Ticket time (e.g. 18:00)"><button class="btn">Create trip</button></form>
 <div id="out"></div>
 <script>
-const out=document.getElementById('out');
 f.onsubmit=async e=>{e.preventDefault();
  const r=await(await fetch('/api/trips',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(f)))})).json();
- window.trip=r;
- out.innerHTML=`<p><b>Conductor link</b> (share only with the conductor):<br><a href="/c/${r.id}?key=${r.conductorKey}">/c/${r.id}?key=${r.conductorKey}</a></p>
- <h3>Add passenger</h3><form id="p"><input name="name" placeholder="Name" required><input name="phone" placeholder="Phone (WhatsApp)" required>
- <label><input type="checkbox" name="hasLuggage" style="width:auto"> Has luggage</label><button>Add</button></form><ul id="l"></ul>`;
+ out.innerHTML=`<div class="card"><b>Conductor link</b> (conductor only; add walk-up passengers there too):<br><a href="/c/${r.id}?key=${r.conductorKey}">Open conductor screen</a></div>
+ <h3>Add passenger</h3><form id="p" class="card"><input type="text" name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Phone (WhatsApp)" required>
+ <label><input type="checkbox" name="hasLuggage"> Has luggage</label><button class="btn sec">Add</button></form><ul id="l"></ul>`;
  document.getElementById('p').onsubmit=async ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.target));d.hasLuggage=!!d.hasLuggage;
   const x=await(await fetch(`/api/trips/${r.id}/passengers?key=${r.conductorKey}`,{method:'POST',body:JSON.stringify(d)})).json();
-  l.innerHTML+=`<li>${d.name}: <a href="${x.link}">${x.link}</a> (send this link by WhatsApp)</li>`;ev.target.reset();};
+  const li=document.createElement('li');li.append(d.name+': ');const a=document.createElement('a');a.href=x.link;a.textContent=location.origin+x.link;li.append(a);l.append(li);ev.target.reset();};
 };
 </script>

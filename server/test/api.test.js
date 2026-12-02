@@ -26,3 +26,14 @@ test('end to end: trip, passengers, conductor events, headcount', async () => {
   assert.deepEqual(cv.missing.map((m) => m.name), ['Bo']);
   server.close();
 });
+
+test('serves the shared stylesheet and pages', async () => {
+  const { server } = createApp({ log: () => {} });
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const css = await fetch(`${base}/static/waka.css`);
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get('content-type'), /text\/css/);
+  assert.equal((await fetch(`${base}/`)).status, 200);
+  server.close();
+});

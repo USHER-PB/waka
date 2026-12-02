@@ -1,0 +1,37 @@
+/* Waka UI: small, phone-first, CSS-only 3D (no libraries). ~3 KB. */
+:root{--bg:#0f1b2d;--card:#1c2d47;--ink:#f3f6fb;--mut:#9fb0c8;--go:#16c172;--warn:#ffb020;--bad:#ff4d4d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0,#1b3354,var(--bg));color:var(--ink);
+ font:16px/1.4 system-ui,sans-serif;min-height:100vh;padding:1rem;max-width:30rem;margin:auto}
+h1,h2,h3{margin:.4rem 0}.mut{color:var(--mut);font-size:.9rem}
+a{color:#7cc4ff}
+/* 3D stage */
+.stage{perspective:700px;margin:1rem 0}
+.card{background:var(--card);border-radius:1rem;padding:1rem;margin:.6rem 0;
+ transform:rotateX(6deg);transform-origin:50% 100%;
+ transition:transform .3s}
+.card{box-shadow:0 .5rem 0 #0a1424,0 1rem 1.4rem #0008}
+.card.hot{transform:rotateX(0) translateZ(30px);background:#244069}
+.card.urgent{background:#6b1f1f;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:translateZ(40px) scale(1.02)}}
+/* journey track: tiles lift as the trip advances */
+.track{display:flex;gap:.25rem;transform:rotateX(35deg);transform-style:preserve-3d;margin:1.2rem 0 1.6rem}
+.tile{flex:1;height:2.6rem;background:#2a4163;border-radius:.4rem;font-size:.55rem;display:flex;
+ align-items:center;justify-content:center;text-align:center;color:var(--mut);transition:transform .3s}
+.tile.done{background:#1a6b4a;color:#fff}
+.tile.now{background:var(--go);color:#04210f;transform:translateZ(26px);font-weight:700}
+.bus{font-size:1.6rem;transition:margin-left .6s;display:inline-block}
+/* controls: big thumb targets */
+button,input{font:inherit}
+.btn{display:block;width:100%;border:0;border-radius:.9rem;padding:1.1rem;margin:.5rem 0;font-size:1.25rem;
+ font-weight:700;color:#04210f;background:var(--go);box-shadow:0 .4rem 0 #0b7a47;transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(.3rem);box-shadow:0 .1rem 0 #0b7a47}
+.btn.warn{background:var(--warn);box-shadow:0 .4rem 0 #a86b00}
+.btn.sec{background:#3a5379;color:#fff;box-shadow:0 .3rem 0 #25374f;font-size:1rem;padding:.7rem}
+input[type=text],input[type=tel]{width:100%;padding:.8rem;border-radius:.6rem;border:2px solid #3a5379;background:#0f1b2d;color:var(--ink);margin:.25rem 0}
+.row{display:flex;gap:.5rem;align-items:center;justify-content:space-between}
+.pill{background:#3a5379;border-radius:2rem;padding:.1rem .6rem;font-size:.8rem}
+.miss{background:#5a1c1c;border-radius:.8rem;padding:.7rem;margin:.6rem 0}
+#net{font-size:.8rem;color:var(--mut)}
+@media (prefers-reduced-motion:reduce),(max-width:320px){
+ .card,.track,.card.hot,.tile.now{transform:none;animation:none}.bus{transition:none}}
