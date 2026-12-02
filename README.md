@@ -18,6 +18,7 @@ Start here: [`docs/`](./docs/README.md)
 - [04 — Architecture](./docs/04-architecture.md)
 - [05 — Competitor Check](./docs/05-competitors.md)
 - [06 — Run the pilot (free)](./docs/06-run-the-pilot.md)
+- [07 — Live demo & test plan](./docs/07-live-demo-test-plan.md)
 
 ## Scope (MVP)
 
@@ -32,7 +33,7 @@ conductor button, passenger alerts, break headcount. Zero dependencies, runs
 locally for free.
 
 ```bash
-cd server && npm test      # 5 tests
+cd server && npm install && npm test
 npm start                  # http://localhost:3000  (create trip, add passengers)
 ```
 
